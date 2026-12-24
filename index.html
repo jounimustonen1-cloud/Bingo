@@ -1837,8 +1837,12 @@ function enter(code, state = null, host = false) {
   if (state && mine?.off != null && !(host && clock.synced)) { clock.off = mine.off; clock.host = !host; }
   if (location.hash !== '#' + code) location.hash = code;
   R = new Room(code, { host, id: myId(), state, on: { change: sync, link: linked, joined: (n, from) => { if (n !== store.all().name) toast(from ? `${n} liittyi ja pääsee mukaan ${from < R.state.rounds ? from + 1 + '. kierroksella' : 'seuraavaan peliin'}` : `${n} liittyi mukaan!`); snd.fx('oma', { g: .5 }); }, refused } });
-  store.set({ room: { ...mine, code, host, state } }); if (store.all().voice === code) setVoice(true);
+  store.set({ room: { ...mine, code, host, state } }); if (store.all().voice === code) setVoice(true); if (host) only(R);
   if (state) sync(); else askName();
+}
+/* Palvelin saa olla auki vain yhdessä välilehdessä: jos luoja avaa oman linkkinsä uudestaan, viimeisin välilehti jatkaa. */
+function only(room) {
+  navigator.locks?.request('bingo-' + room.code, { steal: true }, () => new Promise(() => {})).catch(() => { if (R !== room) return; R.close(); R = null; setVoice(false); hide(); renderHome(); toast('Peli jatkuu toisessa välilehdessä.'); });
 }
 function sync() {                          // huoneen tilanne muuttui: päivitetään näkymä
   const st = R.state, me = R.mine(), key = [st.n, st.run, st.start, st.seed, st.ball, st.mode, st.gap, st.rounds].join(), was = S.room; S.room = R.code + key;
