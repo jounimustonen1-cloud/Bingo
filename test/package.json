@@ -1,0 +1,1 @@
+{ "private": true, "description": "Testit: node logiikka.js, reitit.js, hankalat.js, pelit.js, valilehti.js (aja ensin python3 ../build.py)", "dependencies": { "@noble/secp256k1": "3.3.0", "peer": "^1.0.2", "playwright": "*", "ws": "^8" } }

@@ -7,7 +7,7 @@
      title, emoji, mode, gap, rounds, seed: kortit, ball: pallot, start: alkuhetki,
      by: luojan nimi, p: [[puhelin, nimi, mukana kierroksesta, kortin avain], ...] }
    ============================================================ */
-const SILENT = 34000;                       // näin kauan vaiennut puhelin on kadonnut
+const SILENT = 46000;                       // näin kauan vaiennut puhelin on kadonnut
 const FAR = 8e15;                           // odotushuoneessa alkuhetki on kaukana tulevaisuudessa
 const seed30 = () => crypto.getRandomValues(new Uint32Array(1))[0] % 2 ** 30;
 const clean = s => String(s ?? '').replace(/[\s\u200b-\u200f\u2028-\u202e\u2060-\u206f]+/g, ' ').trim();
@@ -35,7 +35,7 @@ class Room {
   every(what, ms) { const t = Date.now(); if (t - (this.sent[what] || 0) < ms) return false; this.sent[what] = t; return true; }
   linked() { if (this.dead) return; const s = this.net.status, up = this.net.online; if (up && (!this.up || s.direct !== this.direct)) { this.sent = {}; this.tick(); } this.up = up; this.direct = s.direct; this.on.link(); }
   get near() { return this.net.status.direct > 0; }
-  get fresh() { return this.host || Date.now() - this.heard < SILENT; }        // onko luojan puhelin juuri nyt tavoitettavissa
+  get fresh() { return this.host || Date.now() - this.heard < 40000; }         // onko luojan puhelin juuri nyt tavoitettavissa
   mine() { return this.state ? this.state.p.findIndex(x => x[0] === this.id) : -1; }
 
   tick() {
@@ -45,10 +45,10 @@ class Room {
       const gone = this.state?.p.filter(x => this.lost(x[0])).length; if (gone !== this.gone) { this.gone = gone; this.on.link(); }
       return;
     }
+    const st = this.state, t = Date.now(), quiet = t - Math.max(this.heard, this.born), gap = this.near ? 6000 : st?.run ? 45000 : 14000, ok = !!st && t - this.heard < gap * 2.3, near = ok && this.near;
+    if (t - this.born > 9000 && (!this.net.online || !this.heard)) this.net.goDirect?.();      // välittäjät eivät auta: kokeillaan suoraan
     if (!this.net.online) return;
-    const ok = this.state && Date.now() - this.heard < 20000;
-    const near = ok && this.near, st = this.state;
-    if (this.every('moi', !ok ? 2500 : near ? 6000 : st.run ? 24000 : 11000)) this.net.send({ t: 'moi', id: this.id, n: st?.n, q: st?.q, near }, near);
+    if (this.every('moi', ok ? gap : quiet < 60000 ? 2500 : 7000)) this.net.send({ t: 'moi', id: this.id, n: st?.n, q: st?.q, near }, near);
     if (this.want && this.every('nimi', 2500)) this.net.send({ t: 'nimi', id: this.id, name: this.want });
     if (ok && this.every('aika', this.pings.length < 6 ? 700 : near ? 20000 : 60000)) this.net.send({ t: 'aika', id: this.id, a: Date.now(), near }, near);
     const fresh = this.fresh; if (fresh !== this.was) { this.was = fresh; this.on.link(); }
@@ -57,7 +57,7 @@ class Room {
     if (this.dead) return;
     if (this.host) {
       if (!phoneId(m.id)) return; const was = this.lost(m.id); this.phones.set(m.id, Date.now()); if (was) this.on.link();
-      if (m.t === 'moi') { const { n, q } = this.state; if (m.n !== n || m.q !== q) this.tell(300); else if (this.every(m.near ? 'lähi' : 'väli', 4000)) this.net.send({ t: 'olen', n, q }, m.near === true); }
+      if (m.t === 'moi') { const { n, q } = this.state; if (m.n !== n || m.q !== q) this.tell(300); else if (this.every(m.near ? 'lähi' : 'väli', 6000)) this.net.send({ t: 'olen', n, q }, m.near === true); }
       else if (m.t === 'nimi') this.admit(m.id, m.name);
       else if (m.t === 'pois' && !this.state.run) this.remove(m.id);
       else if (m.t === 'aika' && Number.isFinite(m.a)) this.net.send({ t: 'kello', to: m.id, a: m.a, h: shared(), o: clock.off }, m.near === true);

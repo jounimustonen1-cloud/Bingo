@@ -8,7 +8,7 @@ Bingon arvonta kaveriporukalle: https://jounimustonen1-cloud.github.io/Bingo/
 
 ## Miten se toimii
 
-- Pelillä ei ole omaa palvelinta. Puhelimet juttelevat suoraan keskenään (WebRTC), ja jos se ei onnistu, avointen Nostr-välittäjien kautta.
+- Pelillä ei ole omaa palvelinta. Luojan puhelin pitää pelaajalistaa, ja viestit kulkevat avointen Nostr-välittäjien kautta. Jos niihin ei saada yhteyttä, puhelimet yhdistetään suoraan toisiinsa (WebRTC).
 - Viestit salataan avaimella, joka lasketaan huonekoodista. Koodi on vain linkissä, joten välittäjät eivät näe nimiä.
 - Kun arvonta alkaa, jokainen puhelin saa samat lähtötiedot ja laskee niistä samat kortit, pallot ja kellonajat. Siksi arvonta jatkuu, vaikka luojan puhelin sammuisi.
 

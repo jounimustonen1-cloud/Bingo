@@ -78,8 +78,10 @@ body[data-wait=vieras] #hits{margin-top:7px}
 #lobby .qr{width:min(74vw,46vh,330px);box-shadow:0 0 44px rgba(120,130,255,.5)}
 #lobby .two{width:min(100%,420px)}
 .koodi{font-size:16px;color:var(--dim)}.koodi b{color:var(--gold);font-size:25px;font-weight:900;letter-spacing:.07em;margin-left:4px}
+#begin{padding:0 24px;white-space:nowrap}
+@media (max-height:620px) and (max-width:619px){#lobby{gap:9px;padding-block:7px}#lobby .qr{width:min(74vw,39vh)}}
 #l-link.bad{color:#ffb3ab;font-weight:700}
-@media (min-width:900px),(min-width:620px) and (max-height:520px){body[data-wait=luoja] #gl{opacity:1}#lobby{left:auto;right:24px;width:min(430px,46%);padding:0}#lobby .qr{width:min(340px,58vh)}}
+@media (min-width:900px),(min-width:620px) and (max-height:520px){body[data-wait=luoja] #gl{opacity:1}body[data-wait=luoja] #live{visibility:hidden}#lobby{left:auto;right:24px;width:min(430px,46%);padding:0}#lobby .qr{width:min(340px,58vh)}}
 @media (max-height:520px){#lobby{gap:7px}#lobby .qr{width:min(74vw,42vh)}.koodi b{font-size:21px}#lobby .hint{font-size:13px}}
 
 /* oma kortti */
@@ -284,7 +286,7 @@ dialog::backdrop{background:rgba(6,6,30,.66)}
 @keyframes up{from{transform:translateY(60px);opacity:0}}
 @media (min-width:900px),(min-width:620px) and (max-height:520px){dialog{inset:0;margin:auto;border-radius:24px}}
 /* nimi ja koodi kirjoitetaan ruudun yläosassa, jottei näppäimistö peitä niitä */
-@media (max-width:899px){#dlg-name,#dlg-join{margin:calc(14px + var(--st)) auto auto;width:calc(100% - 24px);border-radius:24px}}
+@media (max-width:899px){#dlg-name,#dlg-join{inset:calc(12px + var(--st)) 0 auto;margin:0 auto;width:calc(100% - 24px);border-radius:24px}}
 dialog>header{display:flex;align-items:center;justify-content:space-between;padding:16px 10px 6px 20px}
 dialog h2{font-size:23px;line-height:1.2;font-weight:900}
 dialog .x{width:44px;height:44px;display:grid;place-items:center;border-radius:50%}

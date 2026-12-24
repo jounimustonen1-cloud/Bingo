@@ -113,8 +113,10 @@ body[data-wait=vieras] #hits{margin-top:7px}
 #lobby .qr{width:min(74vw,46vh,330px);box-shadow:0 0 44px rgba(120,130,255,.5)}
 #lobby .two{width:min(100%,420px)}
 .koodi{font-size:16px;color:var(--dim)}.koodi b{color:var(--gold);font-size:25px;font-weight:900;letter-spacing:.07em;margin-left:4px}
+#begin{padding:0 24px;white-space:nowrap}
+@media (max-height:620px) and (max-width:619px){#lobby{gap:9px;padding-block:7px}#lobby .qr{width:min(74vw,39vh)}}
 #l-link.bad{color:#ffb3ab;font-weight:700}
-@media (min-width:900px),(min-width:620px) and (max-height:520px){body[data-wait=luoja] #gl{opacity:1}#lobby{left:auto;right:24px;width:min(430px,46%);padding:0}#lobby .qr{width:min(340px,58vh)}}
+@media (min-width:900px),(min-width:620px) and (max-height:520px){body[data-wait=luoja] #gl{opacity:1}body[data-wait=luoja] #live{visibility:hidden}#lobby{left:auto;right:24px;width:min(430px,46%);padding:0}#lobby .qr{width:min(340px,58vh)}}
 @media (max-height:520px){#lobby{gap:7px}#lobby .qr{width:min(74vw,42vh)}.koodi b{font-size:21px}#lobby .hint{font-size:13px}}
 
 /* oma kortti */
@@ -319,7 +321,7 @@ dialog::backdrop{background:rgba(6,6,30,.66)}
 @keyframes up{from{transform:translateY(60px);opacity:0}}
 @media (min-width:900px),(min-width:620px) and (max-height:520px){dialog{inset:0;margin:auto;border-radius:24px}}
 /* nimi ja koodi kirjoitetaan ruudun yläosassa, jottei näppäimistö peitä niitä */
-@media (max-width:899px){#dlg-name,#dlg-join{margin:calc(14px + var(--st)) auto auto;width:calc(100% - 24px);border-radius:24px}}
+@media (max-width:899px){#dlg-name,#dlg-join{inset:calc(12px + var(--st)) 0 auto;margin:0 auto;width:calc(100% - 24px);border-radius:24px}}
 dialog>header{display:flex;align-items:center;justify-content:space-between;padding:16px 10px 6px 20px}
 dialog h2{font-size:23px;line-height:1.2;font-weight:900}
 dialog .x{width:44px;height:44px;display:grid;place-items:center;border-radius:50%}
@@ -608,9 +610,10 @@ async function syncClock() {
 
 /* ============================================================
    YHTEYS: pelin luojan puhelin on palvelin
-   Viestit kulkevat kahta reittiä yhtä aikaa, ja perille riittää toinen:
-   1. suoraan puhelimesta toiseen (WebRTC, PeerJS esittelee puhelimet toisilleen)
-   2. avointen välityspalvelinten kautta (Nostr), kun suora yhteys ei aukea
+   1. Viestit kulkevat avointen välityspalvelinten kautta (Nostr), monen yhtä aikaa.
+   2. Jos niihin ei saada yhteyttä, liittyjän puhelin avaa suoran yhteyden luojan
+      puhelimeen (WebRTC, PeerJS esittelee puhelimet toisilleen). Suora yhteys on
+      varareitti, koska selain voi kysyä siihen lupaa.
    Viestit salataan avaimella, joka lasketaan huonekoodista. Koodi on vain
    linkissä, joten välittäjät eivät näe nimiä.
    ============================================================ */
@@ -712,7 +715,8 @@ class Net {
     this.up = secrets(code).then(({ key, topic }) => {
       if (this.dead) return; this.key = key; this.to = topic + (host ? '-kaikki' : '-palvelin'); const take = via => data => this.take(data, via), tell = () => this.dead || this.change();
       this.relays = RELAYS.map(u => new Relay(u, topic + (host ? '-palvelin' : '-kaikki'), take('välittäjä'), tell));
-      this.direct = new Direct(host, 'bingolive-' + topic, token, take('suora'), tell);
+      this.goDirect = () => { if (!this.direct && !this.dead) this.direct = new Direct(host, 'bingolive-' + topic, token, take('suora'), tell); };
+      if (host) this.goDirect();                                              // luoja odottaa suoria yhteyksiä valmiiksi
     });
   }
   /* near: vain suoria yhteyksiä pitkin, jottei toistuva liikenne kuormita välittäjiä turhaan */
@@ -743,7 +747,7 @@ class Net {
      title, emoji, mode, gap, rounds, seed: kortit, ball: pallot, start: alkuhetki,
      by: luojan nimi, p: [[puhelin, nimi, mukana kierroksesta, kortin avain], ...] }
    ============================================================ */
-const SILENT = 34000;                       // näin kauan vaiennut puhelin on kadonnut
+const SILENT = 46000;                       // näin kauan vaiennut puhelin on kadonnut
 const FAR = 8e15;                           // odotushuoneessa alkuhetki on kaukana tulevaisuudessa
 const seed30 = () => crypto.getRandomValues(new Uint32Array(1))[0] % 2 ** 30;
 const clean = s => String(s ?? '').replace(/[\s\u200b-\u200f\u2028-\u202e\u2060-\u206f]+/g, ' ').trim();
@@ -771,7 +775,7 @@ class Room {
   every(what, ms) { const t = Date.now(); if (t - (this.sent[what] || 0) < ms) return false; this.sent[what] = t; return true; }
   linked() { if (this.dead) return; const s = this.net.status, up = this.net.online; if (up && (!this.up || s.direct !== this.direct)) { this.sent = {}; this.tick(); } this.up = up; this.direct = s.direct; this.on.link(); }
   get near() { return this.net.status.direct > 0; }
-  get fresh() { return this.host || Date.now() - this.heard < SILENT; }        // onko luojan puhelin juuri nyt tavoitettavissa
+  get fresh() { return this.host || Date.now() - this.heard < 40000; }         // onko luojan puhelin juuri nyt tavoitettavissa
   mine() { return this.state ? this.state.p.findIndex(x => x[0] === this.id) : -1; }
 
   tick() {
@@ -781,10 +785,10 @@ class Room {
       const gone = this.state?.p.filter(x => this.lost(x[0])).length; if (gone !== this.gone) { this.gone = gone; this.on.link(); }
       return;
     }
+    const st = this.state, t = Date.now(), quiet = t - Math.max(this.heard, this.born), gap = this.near ? 6000 : st?.run ? 45000 : 14000, ok = !!st && t - this.heard < gap * 2.3, near = ok && this.near;
+    if (t - this.born > 9000 && (!this.net.online || !this.heard)) this.net.goDirect?.();      // välittäjät eivät auta: kokeillaan suoraan
     if (!this.net.online) return;
-    const ok = this.state && Date.now() - this.heard < 20000;
-    const near = ok && this.near, st = this.state;
-    if (this.every('moi', !ok ? 2500 : near ? 6000 : st.run ? 24000 : 11000)) this.net.send({ t: 'moi', id: this.id, n: st?.n, q: st?.q, near }, near);
+    if (this.every('moi', ok ? gap : quiet < 60000 ? 2500 : 7000)) this.net.send({ t: 'moi', id: this.id, n: st?.n, q: st?.q, near }, near);
     if (this.want && this.every('nimi', 2500)) this.net.send({ t: 'nimi', id: this.id, name: this.want });
     if (ok && this.every('aika', this.pings.length < 6 ? 700 : near ? 20000 : 60000)) this.net.send({ t: 'aika', id: this.id, a: Date.now(), near }, near);
     const fresh = this.fresh; if (fresh !== this.was) { this.was = fresh; this.on.link(); }
@@ -793,7 +797,7 @@ class Room {
     if (this.dead) return;
     if (this.host) {
       if (!phoneId(m.id)) return; const was = this.lost(m.id); this.phones.set(m.id, Date.now()); if (was) this.on.link();
-      if (m.t === 'moi') { const { n, q } = this.state; if (m.n !== n || m.q !== q) this.tell(300); else if (this.every(m.near ? 'lähi' : 'väli', 4000)) this.net.send({ t: 'olen', n, q }, m.near === true); }
+      if (m.t === 'moi') { const { n, q } = this.state; if (m.n !== n || m.q !== q) this.tell(300); else if (this.every(m.near ? 'lähi' : 'väli', 6000)) this.net.send({ t: 'olen', n, q }, m.near === true); }
       else if (m.t === 'nimi') this.admit(m.id, m.name);
       else if (m.t === 'pois' && !this.state.run) this.remove(m.id);
       else if (m.t === 'aika' && Number.isFinite(m.a)) this.net.send({ t: 'kello', to: m.id, a: m.a, h: shared(), o: clock.off }, m.near === true);

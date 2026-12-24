@@ -1,8 +1,9 @@
 /* ============================================================
    YHTEYS: pelin luojan puhelin on palvelin
-   Viestit kulkevat kahta reittiä yhtä aikaa, ja perille riittää toinen:
-   1. suoraan puhelimesta toiseen (WebRTC, PeerJS esittelee puhelimet toisilleen)
-   2. avointen välityspalvelinten kautta (Nostr), kun suora yhteys ei aukea
+   1. Viestit kulkevat avointen välityspalvelinten kautta (Nostr), monen yhtä aikaa.
+   2. Jos niihin ei saada yhteyttä, liittyjän puhelin avaa suoran yhteyden luojan
+      puhelimeen (WebRTC, PeerJS esittelee puhelimet toisilleen). Suora yhteys on
+      varareitti, koska selain voi kysyä siihen lupaa.
    Viestit salataan avaimella, joka lasketaan huonekoodista. Koodi on vain
    linkissä, joten välittäjät eivät näe nimiä.
    ============================================================ */
@@ -104,7 +105,8 @@ class Net {
     this.up = secrets(code).then(({ key, topic }) => {
       if (this.dead) return; this.key = key; this.to = topic + (host ? '-kaikki' : '-palvelin'); const take = via => data => this.take(data, via), tell = () => this.dead || this.change();
       this.relays = RELAYS.map(u => new Relay(u, topic + (host ? '-palvelin' : '-kaikki'), take('välittäjä'), tell));
-      this.direct = new Direct(host, 'bingolive-' + topic, token, take('suora'), tell);
+      this.goDirect = () => { if (!this.direct && !this.dead) this.direct = new Direct(host, 'bingolive-' + topic, token, take('suora'), tell); };
+      if (host) this.goDirect();                                              // luoja odottaa suoria yhteyksiä valmiiksi
     });
   }
   /* near: vain suoria yhteyksiä pitkin, jottei toistuva liikenne kuormita välittäjiä turhaan */
