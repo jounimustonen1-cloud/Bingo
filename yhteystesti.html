@@ -1,0 +1,20 @@
+<!DOCTYPE html><html lang="fi"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>Yhteystesti</title>
+<body style="font:16px/1.5 system-ui;padding:16px"><h1>Yhteystesti</h1><p id="r">Kokeillaan…</p><ul id="o"></ul>
+<script src="src/yhteys.js"></script>
+<script>
+const say = t => { const e = document.createElement('li'); e.textContent = t; document.getElementById('o').append(e); };
+const wait = (f, ms) => new Promise(ok => { const a = Date.now(), t = setInterval(() => { if (f() || Date.now() - a > ms) { clearInterval(t); ok(f() ? Date.now() - a : -1); } }, 20); });
+(async () => {
+  say('turvallinen yhteys ' + isSecureContext + ', WebRTC ' + !!window.RTCPeerConnection);
+  await Promise.all(RELAYS.map(async u => {
+    const t = 'bingolive/testi/' + rid(12); let at = 0; const a = new Relay(u, t + '/a', t + '/b', () => {}, () => {}), b = new Relay(u, t + '/b', t + '/a', () => { at = Date.now(); }, () => {});
+    const up = await wait(() => a.ready && b.ready, 12000); if (up < 0) { say(new URL(u).hostname + ': EI YHTEYTTÄ'); a.close(); b.close(); return; }
+    const rt = []; for (let i = 0; i < 5; i++) { at = 0; const s = Date.now(); a.send(new Uint8Array([1, 2, 3])); await wait(() => at, 3000); rt.push(at ? at - s : -1); }
+    say(new URL(u).hostname + ': auki ' + up + ' ms, viesti perillä ' + rt.join(', ') + ' ms'); a.close(); b.close();
+  }));
+  const id = 'bingolive-testi-' + rid(12); let got = 0; const h = new Direct(true, id, rid(12), () => { got = Date.now(); }, () => {}); const intro = await wait(() => h.open, 15000);
+  say('PeerJS-esittelijä: ' + (intro < 0 ? 'EI YHTEYTTÄ' : 'auki ' + intro + ' ms'));
+  if (intro >= 0) { const g = new Direct(false, id, '', () => {}, () => {}); const link = await wait(() => g.live, 20000); if (link >= 0) { const s = Date.now(); g.send(new Uint8Array([1])); await wait(() => got, 3000); say('Suora yhteys: auki ' + link + ' ms, viesti perillä ' + (got - s) + ' ms'); } else say('Suora yhteys: EI AUENNUT'); g.close(); }
+  h.close(); document.getElementById('r').textContent = 'Valmis';
+})();
+</script></body></html>
