@@ -6,6 +6,14 @@ const say = t => { const e = document.createElement('li'); e.textContent = t; do
 const wait = (f, ms) => new Promise(ok => { const a = Date.now(), t = setInterval(() => { if (f() || Date.now() - a > ms) { clearInterval(t); ok(f() ? Date.now() - a : -1); } }, 20); });
 (async () => {
   say('turvallinen yhteys ' + isSecureContext + ', WebRTC ' + !!window.RTCPeerConnection);
+  // osoitteet, jotka toimivat tavallisen https-portin 443 kautta
+  const NOSTR = ['wss://relay.damus.io', 'wss://nos.lol', 'wss://relay.primal.net', 'wss://offchain.pub', 'wss://nostr.mom', 'wss://relay.nostr.net', 'wss://relay.snort.social', 'wss://nostr.oxtr.dev'];
+  const nostr = NOSTR.map(u => new Promise(ok => { const s = Date.now(); let ws, up = 0; const end = t => { say(new URL(u).hostname + ': ' + t); ok(); try { ws.close(); } catch {} }; const late = setTimeout(() => end('ei vastausta'), 9000);
+    try { ws = new WebSocket(u); ws.onopen = () => { up = Date.now() - s; ws.send(JSON.stringify(['REQ', 't', { kinds: [25555], '#x': ['bingolive-testi'], limit: 1 }])); }; ws.onmessage = e => { clearTimeout(late); end('auki ' + up + ' ms, vastaa ' + String(e.data).slice(0, 40)); }; ws.onerror = () => { clearTimeout(late); end('virhe'); }; } catch { end('virhe'); } }));
+  const ice = new Promise(ok => { const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478', 'turn:eu-0.turn.peerjs.com:3478?transport=tcp'], username: 'peerjs', credential: 'peerjsp' }] }), k = {}; pc.createDataChannel('x'); pc.onicecandidate = e => { if (e.candidate) k[e.candidate.type + '/' + e.candidate.protocol] = 1; else done(); }; const done = () => { say('reitit: ' + (Object.keys(k).join(', ') || 'ei yhtään')); pc.close(); ok(); }; pc.createOffer().then(o => pc.setLocalDescription(o)); setTimeout(done, 9000); });
+  const ntfy = fetch('https://ntfy.sh/bingolive-testi-' + rid(8) + '/json?poll=1').then(r => say('ntfy.sh: ' + r.status)).catch(() => say('ntfy.sh: EI YHTEYTTÄ'));
+  await Promise.all([...nostr, ice, ntfy]);
+  RELAYS.unshift('wss://mqtt.eclipseprojects.io/mqtt');
   await Promise.all(RELAYS.map(async u => {
     const t = 'bingolive/testi/' + rid(12); let at = 0; const a = new Relay(u, t + '/a', t + '/b', () => {}, () => {}), b = new Relay(u, t + '/b', t + '/a', () => { at = Date.now(); }, () => {});
     const up = await wait(() => a.ready && b.ready, 12000); if (up < 0) { say(new URL(u).hostname + ': EI YHTEYTTÄ'); a.close(); b.close(); return; }
