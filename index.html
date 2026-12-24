@@ -1,0 +1,1808 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<title>Bingo Live</title>
+<meta name="claude:search" content="Bingo Live is a multiplayer bingo draw for a group of friends. The host names the players and a start time and shares a link or QR code; every phone then shows the same draw at the same moment: a 3D glass ball machine, each player's own 5x5 card, who is one number away, and a fireworks BINGO celebration, with recorded ball, crowd and firework sounds and a spoken Finnish caller. Dark blue and purple neon look with gold lettering, in Finnish. Also known as bingo caller, lotto machine, party game.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1240">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;900&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#0d1038;--ink:#f7f8ff;--dim:#b6bbe3;--pane:rgba(24,26,78,.80);--line:rgba(255,255,255,.15);--coral:#ff6a5b;--cyan:#62e2e6;--gold:#ffcf4a;--red:#e93a3f;
+--neon:linear-gradient(100deg,#ff6a5b,#b98be0 52%,#62e2e6);--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;min-width:0;margin:0}
+html,body{height:100%}
+body{background:radial-gradient(90% 55% at 50% 34%,#24339c 0,transparent 70%),linear-gradient(#0f1240,#2a1660 62%,#100f3c);background-color:var(--bg);color:var(--ink);font:500 16px/1.4 Rubik,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
+button,input{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid var(--cyan);outline-offset:2px}
+#gl{position:fixed;inset:0;width:100%;height:100%;opacity:0;transition:opacity .8s}
+#gl.on{opacity:1}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body data-view="draw">
+<canvas id="gl" aria-hidden="true"></canvas>
+<p class="sr" id="say" role="status" aria-live="assertive"></p>
+
+<!-- ===== PELI ===== -->
+<style>
+#app{position:relative;isolation:isolate;height:100%;display:grid;grid-template:auto auto minmax(0,1fr) auto/minmax(0,1fr);max-width:560px;margin:auto}
+#app>header{grid-row:1}#players{grid-row:2}#main{grid-row:3}#app>footer{grid-row:4}
+#app>header{display:flex;align-items:center;gap:12px;padding:calc(10px + var(--st)) 16px 9px;border-bottom:1px solid var(--line)}
+#app>header>div{flex:1}
+#app>header small{display:block;font-size:13px;font-weight:700;color:var(--dim);letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#app>header h1{font-size:18px;line-height:1.25;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.live{flex:none;display:flex;align-items:center;gap:7px;background:var(--red);border-radius:99px;padding:5px 12px 5px 10px;font-size:13px;font-weight:700;box-shadow:0 0 18px rgba(233,58,63,.55)}
+.live::before{content:"";width:8px;height:8px;border-radius:50%;background:#fff;animation:blink 1.6s infinite}
+.live.wait{background:#4a3fae;box-shadow:none}
+@keyframes blink{50%{opacity:.25}}
+#players{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;padding:10px 10px 4px}
+#players::-webkit-scrollbar{display:none}
+.pl:first-child{margin-left:auto}.pl:last-child{margin-right:auto}
+.pl{flex:1 0 70px;max-width:104px;display:grid;justify-items:center;text-align:center}
+.av{--s:48px;width:var(--s);height:var(--s);border-radius:50%;display:grid;place-items:center;font-weight:900;font-size:calc(var(--s)*.42);color:#fff;background:linear-gradient(150deg,hsl(var(--h) 85% 64%),hsl(calc(var(--h) + 38) 70% 40%));box-shadow:0 0 0 2px var(--bg),0 0 0 4px hsl(var(--h) 85% 66%);text-shadow:0 1px 3px rgba(0,0,0,.35)}
+.pl em{position:relative;margin-top:-10px;font-style:normal;font-weight:700;font-size:13px;line-height:20px;padding:0 7px;border-radius:99px;background:#2c5fd0;white-space:nowrap;transition:background .3s}
+.pl span:last-child{font-size:14px;margin-top:2px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pl.near em{background:var(--red);box-shadow:0 0 14px rgba(255,70,70,.8);animation:beat 1s infinite}
+.pl.near .av{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--coral),0 0 18px rgba(255,90,80,.8)}
+.pl.won .av{box-shadow:0 0 0 2px var(--bg),0 0 0 5px var(--gold),0 0 24px rgba(255,200,60,.9)}
+.pl.off em{visibility:hidden}
+.pl.won em{background:linear-gradient(#ffe48a,#ffb31f);color:#4a2500}
+.pl.me span:last-child{font-weight:900;color:var(--gold)}
+@keyframes beat{0%,60%,100%{transform:none}20%{transform:scale(1.1)}}
+
+#main{position:relative;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr)}
+#draw{display:grid;grid-template-rows:minmax(150px,1fr) auto auto auto auto;justify-items:center;padding:0 16px;gap:0}
+#stage{position:relative;width:100%;align-self:stretch}
+#hero{position:absolute;left:50%;bottom:0;width:min(30%,38cqh);aspect-ratio:1;transform:translateX(-50%);display:grid}
+#stage{container-type:size}
+#call{text-align:center;min-height:106px;display:grid;align-content:center;justify-items:center;padding-top:6px}
+#call small{font-size:15px;font-weight:700;color:var(--gold)}
+#call p{font-size:15px;color:var(--ink);font-weight:700}
+.gold{position:relative;display:inline-block;padding:.05em .05em .18em;margin:-.05em -.05em -.18em;font-weight:900;line-height:1;color:#8c3f00;text-shadow:0 1px 0 #b46207,0 2px 0 #97480a,0 3px 0 #6d2c14,0 5px 0 #3a1650,0 8px 26px rgba(255,160,30,.6);white-space:nowrap}
+.gold::after{content:attr(data-t);position:absolute;inset:0;padding:inherit;color:transparent;text-shadow:none;background:linear-gradient(105deg,transparent 42%,rgba(255,255,255,.95) 50%,transparent 58%) 220% 0/220% 100% no-repeat,linear-gradient(#fffbe2,#ffe588 26%,#ffc02c 50%,#ff9f12 60%,#ffd75e 84%,#fff2b4);-webkit-background-clip:text;background-clip:text}
+.pop{animation:pop .55s cubic-bezier(.2,1.5,.4,1) both}
+.pop .gold::after{animation:sheen 1.1s .25s both}
+@keyframes pop{0%{transform:scale(2.1);opacity:0}45%{opacity:1}100%{transform:none}}
+@keyframes sheen{from{background-position:220% 0,0 0}to{background-position:-120% 0,0 0}}
+#num{font-size:clamp(52px,17vw,76px)}
+#num.txt{font-size:clamp(28px,8.4vw,38px)}
+#next{display:flex;align-items:center;gap:9px;font-size:14px;font-weight:500;color:var(--dim);min-height:28px}
+#next b{color:var(--ink);font-size:16px;font-variant-numeric:tabular-nums}
+#next i{width:20px;height:20px;border-radius:50%;background:conic-gradient(var(--gold) calc(var(--p,0)*1turn),rgba(255,255,255,.18) 0);-webkit-mask:radial-gradient(circle,transparent 6px,#000 7px);mask:radial-gradient(circle,transparent 6px,#000 7px)}
+#rackbox{width:100%;border-top:1px solid var(--line);margin-top:6px;padding-top:6px;text-align:center}
+#rackbox small{font-size:13px;font-weight:500;color:var(--dim)}
+#rack{display:flex;justify-content:center;gap:8px;list-style:none;padding:4px 0 2px;min-height:58px}
+.ball{--s:50px;flex:none;width:var(--s);height:var(--s);border-radius:50%;display:grid;place-items:center;font-weight:900;font-size:calc(var(--s)*.26);letter-spacing:-.045em;color:#14163f;background:radial-gradient(circle,#fffdf5 0 53%,transparent 55%),radial-gradient(circle at 34% 24%,rgba(255,255,255,.9),transparent 26%),radial-gradient(circle at 42% 32%,color-mix(in srgb,var(--c) 72%,#fff),var(--c) 48%,color-mix(in srgb,var(--c) 52%,#000));box-shadow:0 0 16px color-mix(in srgb,var(--c) 55%,transparent)}
+.ball.none{visibility:hidden}
+#rack .ball:first-child{animation:land .35s both}
+@keyframes land{0%{transform:scale(1.35)}60%{transform:scale(.92)}}
+#ticker{width:100%;text-align:center;font-size:15px;font-weight:700;min-height:30px;line-height:30px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:8px}
+#ticker.hot{background:linear-gradient(90deg,transparent,rgba(255,80,80,.34) 25% 75%,transparent)}
+#ticker svg{width:13px;height:16px;fill:var(--gold);vertical-align:-2px;margin:0 6px}
+#feed{display:none}
+#app>footer{display:flex;gap:10px;align-items:center;padding:10px 16px calc(12px + var(--sb));border-top:1px solid var(--line)}
+.neon{position:relative;min-height:50px;border-radius:26px;padding:0 20px;font-weight:700;font-size:16px;border:2px solid transparent;background:linear-gradient(#262a72,#1b1d58) padding-box,var(--neon) border-box;box-shadow:0 0 18px rgba(98,226,230,.28)}
+.neon.wide{flex:1}
+.neon b{position:absolute;right:14px;top:-10px;background:#1f9d57;border-radius:99px;font-size:13px;line-height:22px;padding:0 9px}
+.neon b.hot{background:var(--red);animation:beat 1s infinite}
+.ico{flex:none;width:50px;height:50px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.09);border:1px solid var(--line)}
+.ico svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+/* oma kortti */
+#mycard{display:grid}
+#mine{display:none;grid-template-rows:minmax(0,1fr) auto;gap:8px;padding:0 16px 6px}
+.card{display:grid;grid-template:34px repeat(5,minmax(38px,1fr))/repeat(5,minmax(0,1fr));gap:5px;padding:8px;border-radius:18px;border:2px solid transparent;background:linear-gradient(rgba(27,28,84,.93),rgba(20,20,66,.95)) padding-box,var(--neon) border-box;max-height:540px}
+.card h3{display:grid;place-items:center;font-size:19px;font-weight:900;color:var(--c);filter:brightness(1.25)}
+.cell{position:relative;display:grid;place-items:center;border-radius:11px;background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.11);font-weight:700;font-size:21px;container-type:size}
+.cell>span{position:relative;z-index:1}
+.cell.on{color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.55)}
+.cell.on::before{content:"";position:absolute;width:min(92cqw,94cqh);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--c) 78%,#000) 0 45%,rgba(255,255,255,.75) 46% 49%,transparent 50%),repeating-conic-gradient(from 8deg,var(--c) 0 28deg,color-mix(in srgb,var(--c) 35%,#fff) 28deg 45deg);box-shadow:0 2px 8px rgba(0,0,0,.45),0 0 12px color-mix(in srgb,var(--c) 45%,transparent)}
+.cell.new::before{animation:stamp .5s cubic-bezier(.3,1.3,.5,1) both}
+.cell.need{border-color:var(--gold);box-shadow:inset 0 0 14px rgba(255,200,60,.5);color:var(--gold);animation:beat 1s infinite}
+.cell.gold0{--c:#ffb31f}
+.cell.gold0.on::before{box-shadow:0 0 18px rgba(255,190,50,.95)}
+.cell svg{position:relative;z-index:1;width:46%;fill:#fff}
+@keyframes stamp{0%{transform:scale(2.6) rotate(-50deg);opacity:0}60%{transform:scale(.88) rotate(4deg);opacity:1}100%{transform:none}}
+.bar{position:relative;height:30px;border-radius:99px;background:rgba(12,12,46,.85);border:1px solid var(--line);overflow:hidden;font-size:14px;font-weight:700;display:grid;place-items:center}
+.bar i{position:absolute;inset:3px auto 3px 3px;border-radius:99px;width:calc((100% - 6px)*var(--p));background:linear-gradient(90deg,#f05a5c,#5fc6bf);transition:width .6s}
+.bar span{position:relative;text-shadow:0 1px 4px rgba(0,0,0,.7)}
+.board{display:grid;grid-template:32px repeat(15,minmax(20px,1fr))/repeat(5,minmax(0,1fr));grid-auto-flow:column;gap:4px;padding:8px;border-radius:18px;border:2px solid transparent;background:linear-gradient(rgba(27,28,84,.93),rgba(20,20,66,.95)) padding-box,var(--neon) border-box;max-height:560px}
+.board h3{display:grid;place-items:center;font-size:18px;font-weight:900;color:var(--c);filter:brightness(1.25)}
+.board span{display:grid;place-items:center;border-radius:8px;font-size:15px;font-weight:700;color:#8f95c8;background:rgba(255,255,255,.045)}
+.board .on{color:#fff;background:var(--c)}
+.board .last{outline:2px solid #fff;outline-offset:-1px}
+
+/* puhelimella "Oma kortti": arvonta kutistuu ylös paneeliksi */
+body[data-view=card] #main{grid-template-rows:auto minmax(0,1fr)}
+body[data-view=card] #mine{display:grid}
+body[data-view=card] #draw{position:relative;margin:8px 16px 10px;padding:0;height:clamp(118px,19vh,170px);grid-template:minmax(0,1fr) auto/minmax(0,1.12fr) minmax(0,1fr);border-radius:18px;box-shadow:0 0 22px rgba(120,120,255,.25)}
+body[data-view=card] #draw::before{content:"";position:absolute;inset:0;border-radius:18px;padding:2px;background:linear-gradient(90deg,#ff6a5b,#b98be0,#62e2e6);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);pointer-events:none}
+body[data-view=card] #stage{grid-area:1/1/3/2;position:static;container-type:normal}
+body[data-view=card] #hero{left:66%;top:7%;bottom:auto;width:auto;height:58%}
+body[data-view=card] #call{position:absolute;left:66%;bottom:9px;transform:translateX(-50%);min-height:0;padding:0}
+body[data-view=card] #call small,body[data-view=card] #call p,body[data-view=card] #rackbox,body[data-view=card] #ticker{display:none}
+body[data-view=card] #num{font-size:30px}
+body[data-view=card] #num.txt{font-size:19px}
+body[data-view=card] #next{position:absolute;right:10px;top:5px;font-size:13px;gap:5px}
+body[data-view=card] #next i{width:16px;height:16px;-webkit-mask:radial-gradient(circle,transparent 4.5px,#000 5.5px);mask:radial-gradient(circle,transparent 4.5px,#000 5.5px)}
+body[data-view=card] #next b{font-size:15px}
+body[data-view=card] #next span{display:none}
+
+/* iso ruutu: molemmat vierekkäin */
+@media (min-width:900px),(min-width:620px) and (max-height:520px){
+ #app{max-width:1500px;grid-template-columns:minmax(0,1fr) minmax(300px,430px);column-gap:8px}
+ #app>header,#players,#app>footer{grid-column:1/-1}
+ #players{justify-content:center;padding-top:14px}.pl{flex:0 0 96px}.pl .av{--s:56px}
+ #main{grid-column:1/-1;grid-template:minmax(0,1fr)/minmax(0,1fr) minmax(300px,min(430px,46vw))!important;column-gap:20px}
+ #mine{display:grid!important;grid-template-rows:minmax(0,1fr) auto auto;gap:10px;padding:10px 24px 14px 0}
+ #mycard{align-items:end}#mycard>*{height:100%;max-height:520px}
+ #feed{display:grid}
+ #toggle{display:none}
+ #num{font-size:clamp(64px,11vh,112px)}
+ #hero{width:min(24%,36cqh)}
+ #app>footer{grid-area:auto;position:absolute;right:16px;top:calc(4px + var(--st));padding:0;border:0}#app>header{padding-right:142px;min-height:62px}
+}
+@media (min-height:800px) and (max-width:899px){body[data-view=draw] #feed{display:grid}}
+#feed{list-style:none;width:100%;gap:3px;background:var(--pane);border-radius:14px;padding:8px 12px;font-size:15px;align-content:start}
+#feed li{display:flex;align-items:center;gap:9px;white-space:nowrap;overflow:hidden}
+#feed .av{--s:22px;flex:none;box-shadow:none}
+#feed span:last-child{overflow:hidden;text-overflow:ellipsis}
+@media (max-height:520px) and (min-width:620px){
+ #players,#feed,#ticker,#rackbox small,#call p{display:none!important}
+ #app>header{min-height:52px;padding-block:calc(5px + var(--st)) 5px}
+ #draw{grid-template-rows:minmax(110px,1fr) auto auto auto}#call{min-height:0;padding:0}#call small{line-height:1.2}#num{font-size:44px}#num.txt{font-size:26px}
+ #rackbox{margin:0;padding:0;border:0}.ball{--s:38px}#rack{min-height:42px;padding:2px 0}
+ #mine{grid-template-rows:minmax(0,1fr) auto!important;gap:5px;padding-block:6px}
+ #mycard .card{grid-template-rows:20px repeat(5,minmax(24px,1fr));gap:4px;padding:6px}#mycard .cell{font-size:17px}.bar{height:22px}
+ #mycard .board{grid-template-rows:16px repeat(15,minmax(10px,1fr));gap:1px;padding:5px}#mycard .board span{font-size:13px;line-height:1;border-radius:4px}
+}
+@media (max-height:690px) and (max-width:899px) and (orientation:portrait){
+ #players{padding-top:7px}.pl .av{--s:40px}.pl span:last-child{font-size:13px}
+ #call{min-height:88px}#call small{font-size:14px;line-height:1.2}#num{font-size:52px}
+ .ball{--s:44px}#rack{min-height:50px}#rackbox small{display:none}
+ body[data-view=card] #draw{height:108px;margin-block:2px 6px}
+ #mycard .card{grid-template-rows:24px repeat(5,minmax(28px,1fr));gap:4px;padding:6px}#mycard .cell{font-size:18px}#mine{gap:6px;padding-bottom:5px}.bar{height:24px}
+ #mycard .board{grid-template-rows:22px repeat(15,minmax(12px,1fr));gap:2px;padding:6px}#mycard .board span{font-size:13px;line-height:1;border-radius:5px}
+}
+/* Kirjautumattoman kaverin selaimessa Clauden omat palkit vievät 89 px: pienimmälläkin puhelimella kaikki mahtuu silti ruudulle. */
+@media (max-height:560px) and (max-width:619px){
+ #app>header{padding-block:calc(5px + var(--st)) 5px}#app>header small{font-size:13px;line-height:1.15}#app>header h1{line-height:1.2}
+ #players{padding:5px 10px 2px}.pl .av{--s:34px}.pl em{line-height:18px}
+ #draw{grid-template-rows:minmax(96px,1fr) auto auto auto auto}
+ #call{min-height:0;padding-top:2px}#call p{line-height:1.25}#num{font-size:44px}#num.txt{font-size:26px}#next{min-height:24px}
+ #rackbox{margin-top:3px;padding-top:3px}.ball{--s:38px}#rack{min-height:42px;padding:2px 0}#ticker{min-height:24px;line-height:24px}
+ #app>footer{padding:6px 16px calc(7px + var(--sb))}#app>footer .neon{min-height:44px}#app>footer .ico{width:44px;height:44px}
+ body[data-view=card] #draw{height:88px;margin-block:2px 5px}body[data-view=card] #num{font-size:24px}body[data-view=card] #num.txt{font-size:16px}body[data-view=card] #call{bottom:5px}
+ #mycard .card{grid-template-rows:20px repeat(5,minmax(22px,1fr));gap:3px;padding:5px}#mycard .card h3{font-size:16px}#mycard .cell{font-size:17px;border-radius:8px}#mine{gap:5px;padding-bottom:4px}.bar{height:20px;font-size:13px}
+ #mycard .board{grid-template-rows:16px repeat(15,minmax(9px,1fr));gap:1px;padding:4px}#mycard .board h3{font-size:14px}#mycard .board span{font-size:13px;border-radius:4px}
+}
+@media (max-height:500px) and (max-width:619px){#players .pl>span:last-child{display:none}}
+.no3d #home .hero::before{content:"B-14"}
+.no3d :is(#hero,#home .hero)::before{width:100%;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;font-weight:900;font-size:min(7cqw,9cqh);color:#14163f;background:radial-gradient(circle,#fffdf5 0 48%,transparent 50%),radial-gradient(circle at 40% 30%,color-mix(in srgb,var(--c,#2f86ff) 72%,#fff),var(--c,#2f86ff) 48%,color-mix(in srgb,var(--c,#2f86ff) 52%,#000));box-shadow:0 0 60px var(--c,#2f86ff)}
+.no3d #hero::before{content:attr(data-n)}
+.no3d #hero.spin::before{animation:roll .5s linear infinite}
+@keyframes roll{to{transform:rotate(1turn)}}
+</style>
+<div id="app" hidden>
+  <header>
+    <div><small id="round"></small><h1 id="title"></h1></div>
+    <span class="live" id="live"></span>
+  </header>
+  <section id="players" aria-label="Pelaajat"></section>
+  <main id="main">
+    <section id="draw" aria-label="Arvonta">
+      <div id="stage"><div id="hero"></div></div>
+      <div id="call"><small id="over"></small><div id="pop"><b class="gold" id="num"></b></div><p id="hits"></p></div>
+      <div id="next"><span id="nextlabel"></span> <b id="count"></b><i id="ring"></i></div>
+      <button id="rackbox"><small>Viimeisimmät pallot</small><ol id="rack"></ol></button>
+      <p id="ticker"></p>
+    </section>
+    <section id="mine" aria-label="Oma kortti">
+      <div id="mycard"></div>
+      <div class="bar" id="bar"><i></i><span></span></div>
+      <ol id="feed" aria-label="Tapahtumat"></ol>
+    </section>
+  </main>
+  <footer>
+    <button class="neon wide" id="toggle"><span></span><b></b></button>
+    <button class="ico" id="mute" aria-label="Äänet"></button>
+    <button class="ico" id="menu" aria-label="Valikko"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  </footer>
+</div>
+
+<!-- ===== ETUSIVU ===== -->
+<style>
+#home{position:absolute;inset:0;display:grid;grid-template-rows:minmax(0,1fr) auto;max-width:560px;margin:auto;padding:calc(8px + var(--st)) 20px calc(22px + var(--sb))}
+#home claude-share{position:absolute;right:16px;top:calc(12px + var(--st));z-index:2;--claude-color:#fff;--claude-background:rgba(255,255,255,.14);--claude-radius:99px;--claude-height:42px;--claude-font-family:Rubik,system-ui,sans-serif}
+#home .stage{position:relative;container-type:size}
+#home .hero{position:absolute;left:50%;bottom:2%;width:min(30%,34cqh);aspect-ratio:1;transform:translateX(-50%)}
+#home .txt{display:grid;gap:12px;text-align:center;justify-items:stretch}
+#home h1{font-size:clamp(46px,14.5vw,70px);line-height:1.05}
+#home p{color:#dfe2ff;font-size:17px;max-width:30em;margin:0 auto 6px}
+.big{min-height:58px;border-radius:29px;font-size:19px;font-weight:900;color:#4a2300;background:linear-gradient(#fff0ac,#ffc63a 48%,#ffa417);box-shadow:0 4px 0 #a9560a,0 10px 34px rgba(255,170,40,.45);transition:transform .1s}
+.big:active{transform:translateY(3px);box-shadow:0 1px 0 #a9560a}
+.big:disabled{filter:grayscale(.7);opacity:.6}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media (min-width:900px),(min-width:620px) and (max-height:520px){#home{max-width:1100px;grid-template:minmax(0,1fr)/1.25fr 1fr;align-items:center;column-gap:40px}#home .stage{height:86%}#home .txt{text-align:left}#home p{margin:0 0 10px}}
+</style>
+<main id="home">
+  <claude-share></claude-share>
+  <div class="stage"><div class="hero"></div></div>
+  <div class="txt">
+    <h1><b class="gold" data-t="Bingo Live">Bingo Live</b></h1>
+    <p>Sama arvonta pyörii samalla hetkellä jokaisen kaverin puhelimessa.</p>
+    <button class="big" id="resume" hidden></button>
+    <button class="big" id="new">Luo uusi peli</button>
+    <div class="two"><button class="neon" id="demo">Katso esittely</button><button class="neon" id="join">Liity kutsulla</button></div>
+  </div>
+</main>
+
+<!-- ===== JUHLA ===== -->
+<style>
+#party{position:fixed;inset:0;z-index:5;pointer-events:none;display:grid;place-items:center;overflow:hidden}
+#veil{position:absolute;inset:0;background:radial-gradient(circle at 50% 26%,rgba(104,58,26,.90),rgba(17,13,56,.955) 64%);opacity:0;transition:opacity .4s}
+#party.on #veil{opacity:1}
+#party.on{pointer-events:auto}
+#fx{position:absolute;inset:0;width:100%;height:100%}
+#show{position:relative;display:grid;justify-items:center;align-content:center;gap:12px;width:min(100%,560px);max-height:100%;padding:calc(12px + var(--st)) 18px calc(12px + var(--sb))}
+#show h2{font-size:clamp(66px,22vw,118px);line-height:1}
+.crown{display:flex;align-items:center;gap:0;margin-top:2px;max-width:100%}.crown>div:first-child{display:flex}
+.crown.many{flex-direction:column}.crown.many .laurel{margin-right:0}.crown.many .plate{margin-top:-8px;padding:10px 18px;text-align:center}
+.laurel{position:relative;flex:none;width:92px;height:92px;display:grid;place-items:center;margin-right:-14px;z-index:1}
+.laurel+.laurel{margin-left:-10px}
+.laurel svg{position:absolute;inset:-4px;width:calc(100% + 8px);height:calc(100% + 8px)}
+.laurel .av{--s:60px;box-shadow:0 0 0 3px #ffcf4a,0 0 26px rgba(255,200,60,.9)}
+.plate{border:2px solid #ffcf4a;border-radius:16px;background:linear-gradient(#3a2a4e,#221a44);padding:10px 18px 10px 26px;font-weight:900;font-size:clamp(17px,5.2vw,25px);line-height:1.15;color:#ffe08a;box-shadow:0 0 26px rgba(255,190,50,.55)}
+.ribbon{padding:8px 22px;border-radius:12px;border:2px solid transparent;background:linear-gradient(#2c2a72,#1c1a55) padding-box,linear-gradient(90deg,#ffcf4a,#62e2e6) border-box;font-weight:900;font-size:19px;color:#ffe08a;box-shadow:0 0 24px rgba(98,226,230,.4)}
+.pairs{display:flex;gap:10px;justify-content:center;width:100%}
+.pairs>div{flex:1 1 0;max-width:330px;display:grid;gap:4px;text-align:center;font-weight:700}
+.pairs .card{height:min(38vh,330px);grid-template-rows:26px repeat(5,minmax(0,1fr))}
+.pairs .card .cell{font-size:clamp(13px,3.6vw,20px)}
+#show p{font-size:16px;color:#dfe2ff;font-weight:500;text-align:center}
+#show p b{font-variant-numeric:tabular-nums;color:#fff}
+#party.on h2{animation:slam .8s cubic-bezier(.2,1.5,.35,1) both}
+#party.on h2 .gold::after{animation:sheen 1.3s .5s 3}
+#party.on .crown{animation:rise .5s .45s both}#party.on .ribbon{animation:rise .5s .7s both}#party.on .pairs{animation:rise .5s .9s both}
+@media (max-height:520px) and (min-width:620px){
+ #show{grid-template-columns:minmax(0,1fr) auto;column-gap:26px;align-items:center;width:min(100%,800px)}#show h2{font-size:72px}
+ #show .pairs{grid-area:1/2/6/3;width:auto}#show .pairs>div{width:min(36vw,270px)}#show .pairs .card{height:min(74vh,300px)}
+ .crown.many .laurel{width:74px;height:74px}.crown.many .laurel .av{--s:48px}.crown.many .plate{font-size:18px;padding:7px 14px}
+ #show .crown.many~.pairs>div{width:min(24vw,200px)}#show .crown.many~.pairs .card{height:min(64vh,250px)}#show .crown.many~.pairs .cell{font-size:15px}
+ #home .txt{gap:8px}#home h1{font-size:44px}#home p{font-size:15px;margin:0}
+}
+@media (max-height:690px) and (max-width:619px){
+ #show{gap:9px;padding-block:calc(8px + var(--st)) calc(8px + var(--sb))}#show h2{font-size:66px}.laurel{width:80px;height:80px}.laurel .av{--s:52px}.crown.many .plate{padding:7px 14px;font-size:17px}
+ .pairs .card{height:min(34vh,330px)}
+}
+@media (max-height:560px) and (max-width:619px){
+ #show{gap:7px;padding-block:calc(6px + var(--st)) calc(6px + var(--sb))}#show h2{font-size:58px}.laurel{width:70px;height:70px}.laurel .av{--s:44px}.plate{padding-block:7px;font-size:18px}.ribbon{padding:4px 16px;font-size:16px}
+ .pairs .card{height:min(36vh,200px);grid-template-rows:20px repeat(5,minmax(0,1fr));gap:3px;padding:5px}.crown.many~.pairs .card{height:29vh}#show p{font-size:15px}
+}
+@keyframes slam{0%{transform:scale(3.4) rotate(-9deg);opacity:0}50%{opacity:1}100%{transform:none}}
+@keyframes rise{from{transform:translateY(34px);opacity:0}}
+</style>
+<div id="party" aria-live="polite"><div id="veil"></div><canvas id="fx" aria-hidden="true"></canvas><div id="show"></div></div>
+
+<!-- ===== IKKUNAT ===== -->
+<style>
+dialog{position:fixed;inset:auto 0 0;margin:auto auto 0;width:100%;max-width:560px;max-height:min(calc(100% - var(--st) - 22px),900px);border:0;border-radius:24px 24px 0 0;padding:0;color:var(--ink);background:linear-gradient(#272a72,#191a52);box-shadow:0 -10px 60px rgba(0,0,0,.6);overflow:hidden}
+dialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto;animation:up .3s cubic-bezier(.2,.9,.3,1)}
+dialog::backdrop{background:rgba(6,6,30,.66)}
+@keyframes up{from{transform:translateY(60px);opacity:0}}
+@media (min-width:900px),(min-width:620px) and (max-height:520px){dialog{inset:0;margin:auto;border-radius:24px}}
+dialog>header{display:flex;align-items:center;justify-content:space-between;padding:16px 10px 6px 20px}
+dialog h2{font-size:23px;line-height:1.2;font-weight:900}
+dialog .x{width:44px;height:44px;display:grid;place-items:center;border-radius:50%}
+dialog .x svg{width:22px;height:22px;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
+.body{overflow-y:auto;overscroll-behavior:contain;padding:6px 20px 16px;display:grid;grid-auto-rows:max-content;gap:16px;align-content:start}
+dialog>footer{padding:10px 20px calc(16px + var(--sb));display:grid;gap:10px}
+.body label,.lab{font-weight:700;font-size:15px;display:block;margin-bottom:6px}
+.hint{font-size:14px;color:var(--dim);font-weight:400}
+input[type=text],input[type=time]{width:100%;height:50px;border-radius:14px;border:1.5px solid rgba(255,255,255,.28);background:rgba(8,8,40,.55);padding:0 14px;font-size:17px}
+input::placeholder{color:#9298c9}
+input:focus{outline:3px solid var(--cyan);outline-offset:0;border-color:transparent}
+.row{display:flex;gap:8px}
+.row .neon{flex:none}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;background:rgba(8,8,40,.5);border-radius:15px;padding:4px}
+.seg button{min-height:46px;border-radius:12px;font-weight:700;font-size:15px;line-height:1.15;color:var(--dim);padding:4px}
+.seg button small{display:block;font-size:13px;font-weight:500}
+.seg button[aria-pressed=true]{background:#5058d6;color:#fff;box-shadow:0 2px 10px rgba(0,0,0,.35)}
+.seg.emo button{font-size:22px}
+.names{display:flex;flex-wrap:wrap;gap:8px;list-style:none;padding:0}
+.names li{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.1);border-radius:99px;padding:5px 4px 5px 6px;font-weight:700}
+.names .av{--s:32px;box-shadow:none}
+.names button{width:36px;height:36px;display:grid;place-items:center;border-radius:50%;color:var(--dim)}
+.names button svg{width:16px;height:16px;stroke:currentColor;stroke-width:2.6;stroke-linecap:round}
+.err{color:#ffb3ab;font-weight:700;font-size:15px}
+.who{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:9px}
+.who button{display:flex;align-items:center;gap:11px;min-height:60px;border-radius:16px;padding:6px 12px 6px 8px;background:rgba(255,255,255,.09);border:1.5px solid var(--line);font-weight:700;font-size:17px;text-align:left}
+.who button span:last-child{overflow:hidden;text-overflow:ellipsis}
+.who .av{--s:44px;flex:none;box-shadow:none}
+.opt{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:54px;width:100%;text-align:left;border-bottom:1px solid var(--line);font-weight:700;font-size:16px}
+.opt small{display:block;font-weight:400;font-size:14px;color:var(--dim)}
+.sw{flex:none;width:52px;height:32px;border-radius:99px;background:rgba(255,255,255,.2);position:relative;transition:background .2s}
+.sw::after{content:"";position:absolute;left:3px;top:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:transform .2s}
+[aria-checked=true] .sw{background:#25b866}[aria-checked=true] .sw::after{transform:translateX(20px)}
+.qr{justify-self:center;background:#fff;border-radius:16px;overflow:hidden;width:min(70vw,270px);aspect-ratio:1}
+.qr svg{display:block;width:100%;height:100%;fill:#0b0d33}
+#dlg-qr{width:100%;height:100%;max-width:none;max-height:none;border-radius:0;background:#fff;color:#14163f;padding-top:var(--st)}
+#dlg-qr .body{place-content:center;justify-items:center;text-align:center;font-size:18px;font-weight:700;padding:0 0 calc(24px + var(--sb))}
+#q-big{width:min(100vw,100vh - 170px,860px);border-radius:0}
+#dlg-qr p{padding:0 20px;text-wrap:balance}
+.gate{border-radius:16px;border:1.5px solid var(--gold);background:rgba(255,190,50,.12);padding:12px 14px;display:grid;gap:10px;font-size:15px}
+.gate.ok{border-color:#35c97a;background:rgba(40,200,120,.12)}
+.score{list-style:none;padding:0;display:grid;gap:7px}
+.score li{display:flex;align-items:center;gap:12px;background:rgba(255,255,255,.08);border-radius:14px;padding:7px 14px 7px 8px;font-weight:700}
+.score li span:nth-child(2){flex:1}
+.score .av{--s:36px;box-shadow:none}
+.score b{color:var(--gold)}
+#results{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;gap:12px;padding:12px 18px;background:linear-gradient(rgba(14,13,56,.1),rgba(14,13,56,.9) 42%);overflow-y:auto}
+body[data-phase=break] :is(#call,#next,#rackbox,#ticker,#mine,#feed),body[data-phase=over] :is(#call,#next,#rackbox,#ticker,#mine,#feed){visibility:hidden}
+@media (min-width:900px),(min-width:620px) and (max-height:520px){#results{left:auto;right:24px;width:min(430px,44%);padding:0;background:none}}
+#results h2{font-size:clamp(28px,8vw,40px)}
+#results>*{flex:none}#results>:first-child{margin-top:auto}#results>:last-child{margin-bottom:auto}
+@media (max-height:520px){#results h2{font-size:28px}#results{gap:7px}#results .score{gap:5px}#results .score li{padding:3px 14px 3px 6px}#results .score .av{--s:29px}#results time{font-size:36px}#results .big{min-height:50px}}
+@media (max-height:690px) and (max-width:619px){
+ body:is([data-phase=over],[data-phase=break]) #players{display:none}
+ #results{background:rgba(14,13,56,.84);gap:9px;padding-block:8px}#results h2{font-size:30px}#results .score{gap:5px}#results .score li{padding:4px 14px 4px 6px}#results .score .av{--s:32px}
+}
+#results .score{width:min(100%,420px)}
+#results .big,#results .neon{width:min(100%,420px)}
+#results time{font-size:46px;font-weight:900;font-variant-numeric:tabular-nums;line-height:1}
+.sync{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.sync button{min-width:58px;min-height:44px;border-radius:12px;background:rgba(255,255,255,.12);font-weight:700}
+.sync output{font-variant-numeric:tabular-nums;font-weight:900;font-size:18px}
+#peek .card{height:min(54vh,400px)}
+#peek .board{height:min(66vh,560px)}
+</style>
+<dialog id="dlg-new" aria-labelledby="h-new"><header><h2 id="h-new">Uusi peli</h2><button class="x" aria-label="Sulje"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button></header>
+  <form class="body" id="form" novalidate>
+    <div><label for="f-title">Pelin nimi</label><input type="text" id="f-title" maxlength="28" autocomplete="off"></div>
+    <div class="seg emo" id="f-emoji" role="group" aria-label="Kuvake"></div>
+    <div><label for="f-name">Pelaajat</label><div class="row"><input type="text" id="f-name" placeholder="Nimi, esim. Sanna" autocomplete="off" enterkeyhint="done"><button type="button" class="neon" id="f-add">Lisää</button></div>
+      <p class="hint" style="margin:6px 0 10px">Lisää myös itsesi. Pilkulla erotettuna voit lisätä monta kerralla. Jos pelaatte omilla paperikorteilla, jätä lista tyhjäksi.</p><ul class="names" id="f-names"></ul></div>
+    <div><p class="lab">Voitot</p><div class="seg" id="f-mode" role="group" aria-label="Voitot"></div></div>
+    <div><p class="lab">Tahti</p><div class="seg" id="f-gap" role="group" aria-label="Tahti"></div></div>
+    <div><p class="lab">Kierroksia</p><div class="seg" id="f-rounds" role="group" aria-label="Kierroksia"></div></div>
+    <div><p class="lab">Arvonta alkaa</p><div class="seg" id="f-start" role="group" aria-label="Alkaa"></div><input type="time" id="f-time" aria-label="Kellonaika" style="margin-top:8px" hidden></div>
+  </form>
+  <footer><p class="hint" id="f-info"></p><p class="err" id="f-err" role="alert" hidden></p><button class="big" id="f-ok">Luo peli</button></footer></dialog>
+
+<dialog id="dlg-invite" aria-labelledby="h-inv"><header><h2 id="h-inv">Kutsu kaverit</h2><button class="x" aria-label="Sulje"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button></header>
+  <div class="body"><p id="i-when"></p>
+    <div class="gate" id="i-gate" hidden><span></span><button class="neon" id="i-share">Avaa jakaminen</button></div>
+    <button class="qr" id="i-qr" aria-label="Näytä QR-koodi koko näytöllä"></button>
+    <p class="hint" id="i-hint">Kaveri lukee koodin puhelimen kameralla ja valitsee nimensä. Mitään ei tarvitse asentaa. Napauta koodia, niin se suurenee.</p>
+    <input type="text" id="i-link" readonly aria-label="Pelin linkki"></div>
+  <footer><button class="big" id="i-copy">Kopioi kutsuviesti</button><button class="neon" id="i-go">Jatka peliin</button></footer></dialog>
+
+<dialog id="dlg-qr" aria-labelledby="h-qr"><header><h2 id="h-qr"></h2><button class="x" aria-label="Sulje"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button></header>
+  <div class="body"><div class="qr" id="q-big"></div><p>Avaa puhelimen kamera ja osoita koodia</p></div></dialog>
+
+<dialog id="dlg-who" aria-labelledby="h-who"><header><h2 id="h-who">Kuka olet?</h2><button class="x" aria-label="Sulje"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button></header>
+  <div class="body"><p id="w-when"></p><div class="who" id="w-list"></div></div>
+  <footer><button class="neon" id="w-look">Katselen vain arvontaa</button></footer></dialog>
+
+<dialog id="dlg-join" aria-labelledby="h-join"><header><h2 id="h-join">Liity kutsulla</h2><button class="x" aria-label="Sulje"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button></header>
+  <div class="body"><div><label for="j-code">Liitä kaverilta saamasi viesti tai linkki</label><input type="text" id="j-code" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="…#peli-…"></div><p class="err" id="j-err" role="alert" hidden>Tästä ei löytynyt pelin linkkiä. Kopioi kaverin viesti kokonaan ja liitä se uudelleen.</p></div>
+  <footer><button class="big" id="j-ok">Liity peliin</button></footer></dialog>
+
+<dialog id="dlg-menu" aria-labelledby="h-menu"><header><h2 id="h-menu">Valikko</h2><button class="x" aria-label="Sulje"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button></header>
+  <div class="body" style="gap:0">
+    <button class="opt" id="m-snd" role="switch"><span>Ääniefektit</span><i class="sw"></i></button>
+    <button class="opt" id="m-voice" role="switch"><span>Kuuluttaja<small>Lukee numerot ääneen</small></span><i class="sw"></i></button>
+    <button class="opt" id="m-invite">Kutsu kaverit</button>
+    <button class="opt" id="m-board">Kaikki arvotut numerot</button>
+    <button class="opt" id="m-who">Vaihda pelaajaa</button>
+    <div class="opt" style="display:block;padding:10px 0"><span>Tahdistus<small>Jos pallot tulevat eri aikaan kuin kaverilla, siirrä aikaa.</small></span>
+      <div class="sync" style="margin-top:8px"><button data-ms="-5000">−5 s</button><button data-ms="-500">−½ s</button><output id="m-adj">0 s</output><button data-ms="500">+½ s</button><button data-ms="5000">+5 s</button></div></div>
+    <button class="opt" id="m-leave" style="border:0;color:#ffb3ab">Poistu pelistä</button>
+  </div></dialog>
+
+<dialog id="peek" aria-labelledby="h-peek"><header><h2 id="h-peek"></h2><button class="x" aria-label="Sulje"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button></header><div class="body" id="p-body"></div></dialog>
+
+<script>
+{
+/* ============================================================
+   PELI: koodi, sattuma ja aikataulu
+   Koko peli mahtuu linkin loppuun (#peli-...). Jokainen puhelin laskee
+   siitä samat kortit, saman pallojärjestyksen ja samat kellonajat,
+   joten palvelinta ei tarvita.
+   ============================================================ */
+const LETTERS = 'BINGO';
+const COLORS = ['#2f86ff', '#25bf66', '#a044f0', '#f5ab12', '#ff5340'];
+const EMOJI = ['🎱', '🍻', '🎄', '🎉', '⭐', '🍀', '🔥', '❤️'];
+const GAPS = [8000, 11000, 16000];          // pallojen väli, ms
+const MODES = [[1], [1, 9], [1, 2, 3, 9]];  // voitot järjestyksessä, 9 = koko kortti
+const ROUNDS = [1, 3, 5, 10];
+const MAX_PLAYERS = 24, MAX_NAME = 14, MAX_TITLE = 28;
+
+const REVEAL = 4900;      // pallon paljastus arvonnan alusta
+const WIN_DELAY = 3300;   // paljastuksesta juhlaan
+const WIN_LEN = 11000;    // juhlan kesto
+const BREAK = 40000;      // tauko kierrosten välissä
+
+const col = n => (n - 1) / 15 | 0;
+const letter = n => LETTERS[col(n)];
+const label = n => letter(n) + '-' + n;
+
+/* ---------- sattuma ---------- */
+function rng(...key) {
+  const s = key.join('/');
+  let h1 = 1779033703, h2 = 3144134277, h3 = 1013904242, h4 = 2773480762;
+  for (let i = 0; i < s.length; i++) {
+    const k = s.charCodeAt(i);
+    h1 = h2 ^ Math.imul(h1 ^ k, 597399067);
+    h2 = h3 ^ Math.imul(h2 ^ k, 2869860233);
+    h3 = h4 ^ Math.imul(h3 ^ k, 951274213);
+    h4 = h1 ^ Math.imul(h4 ^ k, 2716044179);
+  }
+  let a = Math.imul(h3 ^ (h1 >>> 18), 597399067), b = Math.imul(h4 ^ (h2 >>> 22), 2869860233),
+      c = Math.imul(h1 ^ (h3 >>> 17), 951274213), d = Math.imul(h2 ^ (h4 >>> 19), 2716044179);
+  const next = () => {
+    const t = (a + b | 0) + d | 0;
+    d = d + 1 | 0; a = b ^ b >>> 9; b = c + (c << 3) | 0; c = c << 21 | c >>> 11; c = c + t | 0;
+    return t >>> 0;
+  };
+  for (let i = 0; i < 15; i++) next();
+  return n => { const top = 4294967296 - 4294967296 % n; let x; do x = next(); while (x >= top); return x % n; };
+}
+function shuffled(list, pick) {
+  const a = list.slice();
+  for (let i = a.length - 1; i > 0; i--) { const j = pick(i + 1); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+const range = (n, from = 0) => Array.from({ length: n }, (_, i) => i + from);
+
+/* ---------- kortit ja rivit (25 ruutua = 25 bittiä) ---------- */
+const FREE = 1 << 12, ALL = (1 << 25) - 1;
+const LINES = (() => {
+  const bits = cells => cells.reduce((m, i) => m | 1 << i, 0), five = range(5);
+  return [
+    ...five.map(r => bits(five.map(c => r * 5 + c))),
+    ...five.map(c => bits(five.map(r => r * 5 + c))),
+    bits(five.map(i => i * 6)), bits(five.map(i => i * 4 + 4)),
+  ];
+})();
+const GOALS = (() => {
+  const two = [], three = [];
+  for (let a = 0; a < 12; a++) for (let b = a + 1; b < 12; b++) {
+    two.push(LINES[a] | LINES[b]);
+    for (let c = b + 1; c < 12; c++) three.push(LINES[a] | LINES[b] | LINES[c]);
+  }
+  return { 1: LINES, 2: two, 3: three, 9: [ALL] };
+})();
+function ones(x) {
+  x -= x >>> 1 & 0x55555555; x = (x & 0x33333333) + (x >>> 2 & 0x33333333);
+  return Math.imul(x + (x >>> 4) & 0x0f0f0f0f, 0x01010101) >>> 24;
+}
+function missing(mask, goal) {            // montako numeroa puuttuu voitosta
+  let best = 25;
+  for (const g of GOALS[goal]) { const n = ones(g & ~mask); if (n < best) best = n; }
+  return best;
+}
+function neededNumbers(card, mask, goal) { // numerot, joista mikä tahansa riittää (kun yksi puuttuu)
+  const out = new Set();
+  for (const g of GOALS[goal]) { const m = g & ~mask; if (ones(m) === 1) out.add(card[31 - Math.clz32(m)]); }
+  return [...out].sort((a, b) => a - b);
+}
+function makeCard(pick) {
+  const card = Array(25).fill(0);
+  for (let c = 0; c < 5; c++) {
+    const nums = shuffled(range(15, c * 15 + 1), pick);
+    for (let r = 0; r < 5; r++) if (r !== 2 || c !== 2) card[r * 5 + c] = nums[r];
+  }
+  return card;
+}
+
+/* ---------- aikataulu: kaikki kierrokset valmiiksi laskettuna ---------- */
+function plan(g) {
+  const rounds = [], who = range(g.names.length), goals = MODES[g.mode];
+  let t = g.start;
+  for (let r = 0; r < g.rounds; r++) {
+    const cards = who.map(i => makeCard(rng(g.seed, r, 'kortti', i)));
+    const spot = cards.map(c => new Map(c.map((n, i) => [n, i])));
+    const order = shuffled(range(75, 1), rng(g.seed, r, 'pallot'));
+    const round = { r, start: t, cards, balls: [], wins: [] };
+    let masks = who.map(() => FREE), s = 0;
+    for (let k = 0; k < 75; k++) {
+      const n = order[k], goal = goals[Math.min(s, goals.length - 1)];
+      const hit = who.filter(i => spot[i].has(n));
+      masks = masks.map((m, i) => spot[i].has(n) ? m | 1 << spot[i].get(n) : m);
+      round.balls.push({ k, n, t0: t, at: t + REVEAL, hit, masks, goal, left: masks.map(m => missing(m, goal)) });
+      t += g.gap;
+      let from = round.balls[k].at + WIN_DELAY;
+      while (s < goals.length) {
+        const won = who.filter(i => missing(masks[i], goals[s]) === 0);
+        if (!won.length) break;
+        round.wins.push({ k, goal: goals[s], who: won, from, to: from + WIN_LEN, last: s === goals.length - 1 });
+        from += WIN_LEN; s++; t = Math.max(t, from + 600);
+      }
+      if (who.length && s === goals.length) break;
+    }
+    round.end = t; t += BREAK;
+    rounds.push(round);
+  }
+  return { ...g, plan: rounds, end: rounds[rounds.length - 1].end };
+}
+
+/* Missä mennään juuri nyt? Riippuu vain kellosta, joten kesken mukaan
+   tullut näkee heti saman tilanteen kuin muut. */
+function moment(p, now) {
+  if (now < p.start) return { phase: 'lobby', r: 0, k: -1, tau: 0, shown: 0, left: p.start - now, round: p.plan[0] };
+  let r = 0;
+  while (r + 1 < p.plan.length && now >= p.plan[r + 1].start) r++;
+  const round = p.plan[r], total = round.balls.length;
+  if (now >= round.end) {
+    const over = r === p.plan.length - 1;
+    return { phase: over ? 'over' : 'break', r, k: total - 1, tau: 1e9, shown: total, round,
+             left: over ? 0 : p.plan[r + 1].start - now };
+  }
+  let lo = 0, hi = total - 1;
+  while (lo < hi) { const m = lo + hi + 1 >> 1; if (round.balls[m].t0 <= now) lo = m; else hi = m - 1; }
+  const ball = round.balls[lo], tau = now - ball.t0, shown = lo + (tau >= REVEAL ? 1 : 0);
+  const win = round.wins.find(w => now >= w.from && now < w.to) || null;
+  const coming = tau < REVEAL ? ball : round.balls[lo + 1];
+  return { phase: win ? 'win' : 'draw', r, k: lo, ball, tau, shown, win, round,
+           left: coming ? coming.at - now : round.end - now, ending: !coming };
+}
+
+/* ---------- pelikoodi: peli <-> lyhyt teksti linkin perään ---------- */
+const B62 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+const CODE_AT = /peli-([0-9A-Za-z]{8,})/;
+// Kirjainten yleisyys suomalaisissa nimissä: yleiset merkit vievät vähemmän tilaa.
+const FREQ = Object.entries({
+  a: 120, i: 105, n: 70, e: 68, s: 48, l: 48, k: 48, t: 46, r: 44, o: 42, m: 40, u: 34, h: 24, j: 24, v: 20, p: 20,
+  ä: 12, d: 9, y: 8, ' ': 10, '-': 6, b: 5, g: 5, f: 4, ö: 4, c: 4, w: 2, å: 2, x: 2, z: 2, q: 1,
+  0: 2, 1: 2, 2: 2, 3: 1, 4: 1, 5: 1, 6: 1, 7: 1, 8: 1, 9: 1, END: 150, SHIFT: 8, ESC: 3,
+});
+const TABLE = (() => { let c = 0; const by = {}; const list = FREQ.map(([s, f]) => { const o = { s, f, c }; by[s] = o; c += f; return o; }); return { by, list, total: c }; })();
+
+const EPOCH = Date.UTC(2026, 11, 1), SLOT = 1000;
+function textSymbols(text) {
+  const out = []; let first = true;
+  for (const ch of text) {
+    const low = ch.toLowerCase(), upper = ch !== low;
+    if (TABLE.by[low] && low.length === 1) {
+      const cased = low !== low.toUpperCase();
+      if (cased && upper !== first) out.push({ s: 'SHIFT' });
+      out.push({ s: low });
+      first = low === ' ' || low === '-';
+    } else { out.push({ s: 'ESC' }, { v: ch.codePointAt(0), n: 0x110000 }); first = false; }
+  }
+  out.push({ s: 'END' });
+  return out;
+}
+const checksum = parts => rng('tarkiste', JSON.stringify(parts))(4093);
+
+function encodeGame(g) {
+  const parts = [g.seed, Math.round((g.start - EPOCH) / SLOT), g.gap, g.mode, g.rounds, g.emoji, g.names.length, g.title, ...g.names];
+  const items = [
+    { v: checksum(parts), n: 4093 }, { v: g.seed, n: 2 ** 30 }, { v: parts[1], n: 2 ** 30 },
+    { v: GAPS.indexOf(g.gap), n: GAPS.length }, { v: g.mode, n: MODES.length }, { v: ROUNDS.indexOf(g.rounds), n: ROUNDS.length },
+    { v: g.emoji, n: EMOJI.length }, { v: g.names.length, n: MAX_PLAYERS + 1 },
+    ...textSymbols(g.title), ...g.names.flatMap(textSymbols),
+  ];
+  let x = 1n;
+  for (const it of items.reverse()) {
+    if (it.s) { const { f, c } = TABLE.by[it.s], F = BigInt(f); x = x / F * BigInt(TABLE.total) + BigInt(c) + x % F; }
+    else x = x * BigInt(it.n) + BigInt(it.v);
+  }
+  let out = '';
+  while (x > 0n) { out = B62[Number(x % 62n)] + out; x /= 62n; }
+  return 'peli-' + out;
+}
+function decodeGame(text) {
+  const m = CODE_AT.exec(text || '');
+  if (!m || m[1].length > 900) return null;
+  try {
+    let x = 0n;
+    for (const ch of m[1]) x = x * 62n + BigInt(B62.indexOf(ch));
+    const num = n => { const N = BigInt(n), v = Number(x % N); x /= N; return v; };
+    const sym = () => {
+      const M = BigInt(TABLE.total), slot = Number(x % M), e = TABLE.list.find(e => slot < e.c + e.f);
+      x = BigInt(e.f) * (x / M) + BigInt(slot - e.c);
+      return e.s;
+    };
+    const str = max => {
+      let out = '', first = true, flip = false;
+      for (let i = 0; i < max * 3 + 3; i++) {
+        const s = sym();
+        if (s === 'END') return out;
+        if (s === 'SHIFT') { flip = true; continue; }
+        if (s === 'ESC') { out += String.fromCodePoint(num(0x110000)); first = false; }
+        else { out += first !== flip ? s.toUpperCase() : s; first = s === ' ' || s === '-'; }
+        flip = false;
+      }
+      throw 0;
+    };
+    const sum = num(4093), seed = num(2 ** 30), slot = num(2 ** 30), gap = GAPS[num(GAPS.length)], mode = num(MODES.length),
+          rounds = ROUNDS[num(ROUNDS.length)], emoji = num(EMOJI.length), count = num(MAX_PLAYERS + 1);
+    const title = str(MAX_TITLE), names = range(count).map(() => str(MAX_NAME));
+    if (x !== 1n || sum !== checksum([seed, slot, gap, mode, rounds, emoji, count, title, ...names])) return null;
+    return { seed, start: EPOCH + slot * SLOT, gap, mode, rounds, emoji, title, names, code: 'peli-' + m[1] };
+  } catch { return null; }
+}
+
+/* ---------- kello: sama aika kaikissa puhelimissa ---------- */
+const clock = { off: 0, adj: 0, synced: false };
+const now = () => Date.now() + clock.off + clock.adj;
+async function syncClock() {
+  // Palvelimen vastauksessa on kellonaika sekunnin tarkkuudella. Usea näyte
+  // eri kohdista sekuntia rajaa puhelimen kellon virheen noin sadasosiin.
+  if (!/^https?:$/.test(location.protocol)) return;
+  let lo = -Infinity, hi = Infinity; const seen = new Set();
+  for (let i = 0; i < 9; i++) {
+    const a = Date.now(); let date, b;
+    try {
+      const r = await fetch(location.href.split('#')[0], { method: 'HEAD', cache: 'no-store' });
+      b = Date.now(); date = Date.parse(r.headers.get('date'));
+      if (!r.ok || !date || Number(r.headers.get('age')) > 0) return;
+    } catch { return; }
+    if (b - a < 1500) { lo = Math.max(lo, date - b); hi = Math.min(hi, date + 1000 - a); seen.add(date); }
+    await new Promise(ok => setTimeout(ok, 130 + 97 * (i % 3)));
+  }
+  if (seen.size > 1 && lo <= hi) { clock.off = Math.round((lo + hi) / 2); clock.synced = true; }
+}
+
+/* ============================================================
+   ARPAKONE: 3D-kuula, pallojen fysiikka ja arvonnan näytös
+   ============================================================ */
+const BR = .124;                       // pallon säde, kun lasikuulan säde on 1
+const T_STOP = 2600, T_PICK = 2700, T_TUBE = 3260, T_OUT = 4180;   // vaiheet ennen paljastusta (REVEAL)
+const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x;
+const ramp = (x, a, b) => clamp((x - a) / (b - a));
+const smooth = t => t * t * (3 - 2 * t);
+const outBack = t => 1 + 2.4 * (t - 1) ** 3 + 1.4 * (t - 1) ** 2;
+const outCubic = t => 1 - (1 - t) ** 3;
+const mix = (a, b, t) => a + (b - a) * t;
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- pallojen fysiikka ---------- */
+class Drum {
+  constructor() {
+    this.p = new Float32Array(225); this.v = new Float32Array(225); this.w = new Float32Array(225);
+    this.q = new Float32Array(300); this.on = new Uint8Array(75); this.shade = new Float32Array(75).fill(1);
+    this.queue = []; this.wait = 0; this.hits = [];     // hits: törmäysten voima ja paikka ääniä varten
+    this.face = new Float32Array(300);
+    for (let i = 0; i < 75; i++) {     // levossa numerot kääntyvät suunnilleen katsojaan päin
+      const e = new THREE.Euler((Math.random() - .5) * .9, (Math.random() - .5) * .9, (Math.random() - .5) * 1.5);
+      const q = new THREE.Quaternion().setFromEuler(e); this.face.set([q.x, q.y, q.z, q.w], i * 4);
+      this.q.set([q.x, q.y, q.z, q.w], i * 4);
+    }
+  }
+  want(list) {                         // mitkä pallot kuuluvat kuulaan
+    const set = new Set(list); let add = [];
+    for (let i = 0; i < 75; i++) {
+      if (!set.has(i + 1)) this.on[i] = 0;
+      else if (!this.on[i]) add.push(i);
+    }
+    this.queue = add.sort(() => Math.random() - .5);
+  }
+  spawn() {
+    const i = this.queue.pop(), a = i * 3; if (this.on[i]) return;
+    this.on[i] = 1;
+    this.p[a] = (Math.random() - .5) * .5; this.p[a + 1] = .66; this.p[a + 2] = (Math.random() - .5) * .5;
+    this.v[a] = (Math.random() - .5) * 1.5; this.v[a + 1] = -2; this.v[a + 2] = (Math.random() - .5) * 1.5;
+    this.w[a] = Math.random() * 8 - 4; this.w[a + 1] = Math.random() * 8 - 4;
+  }
+  step(dt, om, stir) {
+    if (this.queue.length && (this.wait -= dt) <= 0) { this.spawn(); this.wait = .022; }
+    const { p, v, w, on, q, shade } = this, live = [], lim = 1 - BR, d2 = 4 * BR * BR;
+    for (let i = 0; i < 75; i++) if (on[i]) live.push(i * 3);
+    for (const a of live) {
+      v[a + 1] -= 15 * dt;
+      if (stir > .01) {
+        const x = p[a], y = p[a + 1], z = p[a + 2], k = stir * (y * y + z * z) * 3.2 * dt, j = stir * 34 * dt;
+        v[a + 1] += (-om * z - v[a + 1]) * k; v[a + 2] += (om * y - v[a + 2]) * k;
+        // ilmasuihku pohjalta nostaa pallot lentoon
+        const jet = Math.exp(-(x * x + z * z) * 5) * (y < .1 ? 1 : .25);
+        v[a + 1] += stir * 46 * jet * dt * (.6 + Math.random() * .8);
+        v[a] += (Math.random() - .5) * j; v[a + 1] += (Math.random() - .5) * j; v[a + 2] += (Math.random() - .5) * j;
+      }
+      const f = 1 - .5 * dt; v[a] *= f; v[a + 1] *= f; v[a + 2] *= f;
+      p[a] += v[a] * dt; p[a + 1] += v[a + 1] * dt; p[a + 2] += v[a + 2] * dt;
+    }
+    const shadow = this.sh || (this.sh = new Float32Array(75)); shadow.fill(0);
+    for (let s = 0; s < 2; s++) for (let i = 0; i < live.length; i++) for (let j = i + 1, a = live[i]; j < live.length; j++) {
+      const b = live[j], dx = p[b] - p[a], dy = p[b + 1] - p[a + 1];
+      if (dx > 2 * BR || dx < -2 * BR || dy > 2 * BR || dy < -2 * BR) continue;
+      const dz = p[b + 2] - p[a + 2], r2 = dx * dx + dy * dy + dz * dz;
+      if (r2 >= d2 || r2 < 1e-9) continue;
+      const r = Math.sqrt(r2), nx = dx / r, ny = dy / r, nz = dz / r, push = (2 * BR - r) * .48;
+      p[a] -= nx * push; p[a + 1] -= ny * push; p[a + 2] -= nz * push;
+      p[b] += nx * push; p[b + 1] += ny * push; p[b + 2] += nz * push;
+      if (ny > 0) shadow[a / 3] += ny; else shadow[b / 3] -= ny;
+      const vx = v[b] - v[a], vy = v[b + 1] - v[a + 1], vz = v[b + 2] - v[a + 2], vn = vx * nx + vy * ny + vz * nz;
+      if (vn < 0) {
+        const e = vn < -.7 ? .72 : 0, m = -(1 + e) * vn * .5;
+        v[a] -= nx * m; v[a + 1] -= ny * m; v[a + 2] -= nz * m; v[b] += nx * m; v[b + 1] += ny * m; v[b + 2] += nz * m;
+        // liukukitka pyörittää palloja
+        const tx = vx - vn * nx, ty = vy - vn * ny, tz = vz - vn * nz, c = .06;
+        v[a] += tx * c; v[a + 1] += ty * c; v[a + 2] += tz * c; v[b] -= tx * c; v[b + 1] -= ty * c; v[b + 2] -= tz * c;
+        const s1 = .12 / BR, wx = (ny * tz - nz * ty) * s1, wy = (nz * tx - nx * tz) * s1, wz = (nx * ty - ny * tx) * s1;
+        w[a] += wx; w[a + 1] += wy; w[a + 2] += wz; w[b] += wx; w[b + 1] += wy; w[b + 2] += wz;
+        if (vn < -1.5 && this.hits.length < 60) this.hits.push([-vn, p[a], 0]);
+      }
+    }
+    for (const a of live) {
+      const r = Math.hypot(p[a], p[a + 1], p[a + 2]);
+      if (r > lim) {
+        const nx = p[a] / r, ny = p[a + 1] / r, nz = p[a + 2] / r;
+        p[a] = nx * lim; p[a + 1] = ny * lim; p[a + 2] = nz * lim;
+        const vn = v[a] * nx + v[a + 1] * ny + v[a + 2] * nz;
+        if (vn > 0) { const m = (vn > .8 ? 1.62 : 1) * vn; v[a] -= nx * m; v[a + 1] -= ny * m; v[a + 2] -= nz * m; if (vn > 1.6 && this.hits.length < 60) this.hits.push([vn, p[a], 1]); }
+        const sx = v[a], sy = v[a + 1] + om * nz, sz = v[a + 2] - om * ny, c = 2.2 * dt;   // liuku seinää vasten
+        v[a] -= sx * c; v[a + 1] -= sy * c; v[a + 2] -= sz * c;
+        const g = Math.min(1, 14 * dt);
+        w[a] += ((ny * sz - nz * sy) / BR - w[a]) * g; w[a + 1] += ((nz * sx - nx * sz) / BR - w[a + 1]) * g; w[a + 2] += ((nx * sy - ny * sx) / BR - w[a + 2]) * g;
+      }
+      const i = a / 3, o = i * 4, speed = Math.hypot(v[a], v[a + 1], v[a + 2]);
+      let x = q[o], y = q[o + 1], z = q[o + 2], W = q[o + 3]; const h = dt * .5, ax = w[a], ay = w[a + 1], az = w[a + 2];
+      const nx = x + h * (ax * W + ay * z - az * y), ny = y + h * (ay * W + az * x - ax * z), nz = z + h * (az * W + ax * y - ay * x), nw = W - h * (ax * x + ay * y + az * z);
+      x = nx; y = ny; z = nz; W = nw;
+      if (speed < .5) {
+        const F = this.face, s = x * F[o] + y * F[o + 1] + z * F[o + 2] + W * F[o + 3] < 0 ? -1 : 1, t = (.5 - speed) * 3.4 * dt;
+        x += (F[o] * s - x) * t; y += (F[o + 1] * s - y) * t; z += (F[o + 2] * s - z) * t; W += (F[o + 3] * s - W) * t;
+        w[a] *= 1 - 5 * dt; w[a + 1] *= 1 - 5 * dt; w[a + 2] *= 1 - 5 * dt;
+      }
+      const l = 1 / Math.hypot(x, y, z, W); q[o] = x * l; q[o + 1] = y * l; q[o + 2] = z * l; q[o + 3] = W * l;
+      shade[i] += (1 / (1 + .34 * shadow[i]) - shade[i]) * Math.min(1, 9 * dt);
+    }
+  }
+}
+
+/* ---------- pallon pinta: pyöreä valkoinen täplä ja numero ---------- */
+function paintBall(g, x, y, w, h, n, big) {
+  const c = COLORS[col(n)], deg = w / 360, cy = y + h / 2;
+  const spot = (cx, rho) => {
+    g.beginPath();
+    for (let i = 0; i <= 48; i++) {
+      const t = i / 48 * Math.PI * 2, r = rho * Math.PI / 180;
+      const lat = Math.asin(Math.sin(r) * Math.sin(t)), lon = Math.atan2(Math.sin(r) * Math.cos(t), Math.cos(r));
+      g.lineTo(cx + lon * 180 / Math.PI * deg, cy - lat * 180 / Math.PI * deg);
+    }
+  };
+  g.fillStyle = c; g.fillRect(x, y, w, h);
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (const u of [.25, .75]) {
+    const cx = x + w * u;
+    spot(cx, big ? 53 : 41); g.fillStyle = 'rgba(0,0,0,.2)'; g.fill();
+    spot(cx, big ? 51.5 : 39); g.fillStyle = '#fffdf6'; g.fill();
+    if (big) {
+      spot(cx, 47.5); g.lineWidth = deg * 1.5; g.strokeStyle = c; g.stroke();
+      g.fillStyle = '#12143d';
+      g.font = `900 ${deg * 23}px Rubik, system-ui, sans-serif`; g.fillText(letter(n), cx, cy - deg * 27);
+      g.font = `900 ${deg * 50}px Rubik, system-ui, sans-serif`; g.fillText(n, cx, cy + deg * 9);
+    } else {
+      g.fillStyle = '#12143d'; g.font = `900 ${deg * 45}px Rubik, system-ui, sans-serif`; g.fillText(n, cx, cy + deg * 2.5);
+    }
+  }
+}
+
+/* ---------- varjostimet ---------- */
+const VS_VIEW = `varying vec3 vN, vP; varying vec2 vUv;
+void main(){ vec4 p = modelViewMatrix*vec4(position,1.); vP = p.xyz; vUv = uv; vN = normalize(normalMatrix*normal); gl_Position = projectionMatrix*p; }`;
+
+const FS_BACK = `precision highp float;
+uniform vec2 uRes, uC, uH; uniform float uS, uT, uSpin, uHit, uHold, uTense, uWin;
+float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)))*43758.5453); }
+void main(){
+  vec2 px = gl_FragCoord.xy, uv = px/uRes, p = (px-uC)/uS, h = (px-uH)/uS;
+  vec3 c = mix(mix(vec3(.045,.040,.190),vec3(.085,.050,.245),smoothstep(0.,.35,uv.y)), vec3(.170,.075,.345), smoothstep(-3.4,-1.3,p.y));
+  c = mix(c, vec3(.055,.062,.235), smoothstep(-1.3,1.7,p.y));
+  float d = length(p*vec2(.86,1.));
+  c += vec3(.09,.25,.66)*exp(-d*d*.62)*(.62+.55*uSpin);
+  c += vec3(.36,.10,.52)*exp(-dot(p-vec2(0.,-1.75),p-vec2(0.,-1.75))*.42)*.42;
+  float a = atan(p.y,p.x), r1 = pow(.5+.5*sin(a*8.+uT*.22),3.)*pow(.5+.5*sin(a*5.-uT*.15+1.3),2.);
+  c += vec3(.22,.42,.95)*r1*exp(-d*.62)*(.24+.55*uSpin);
+  float ah = atan(h.y,h.x)+uT*.13, r2 = pow(.5+.5*sin(ah*11.),2.5)*(.65+.35*sin(ah*4.-uT*.3));
+  c += vec3(1.,.66,.20)*(r2*exp(-length(h)*.72)*.62+exp(-dot(h,h)*1.1)*.34)*uHold;
+  c += vec3(1.,.80,.46)*exp(-length(h)*.8)*uHit;
+  c += vec3(.62,.05,.20)*uTense*(.10+.07*sin(uT*5.2))*smoothstep(.2,1.,length(uv-.5)*1.5);
+  c += vec3(.55,.34,.06)*uWin*(.20+.05*sin(uT*2.))*smoothstep(1.,.1,uv.y);
+  vec2 g = floor(px/uS*2.6+vec2(0.,-uT*.05)), f = fract(px/uS*2.6+vec2(0.,-uT*.05))-.5; float s = hash(g);
+  c += vec3(.55,.70,1.)*step(.86,s)*exp(-dot(f-(vec2(hash(g+3.),hash(g+7.))-.5)*.7,f-(vec2(hash(g+3.),hash(g+7.))-.5)*.7)*520.)*(.35+.35*sin(uT*(1.+s*2.)+s*40.));
+  c += (hash(px)-.5)/180.;
+  gl_FragColor = vec4(c,1.);
+}`;
+
+const FS_GLASS = `precision highp float; varying vec3 vN, vP; uniform float uT, uSpin, uSide;
+float box(float v, float a, float b, float s){ return smoothstep(a-s,a+s,v)*(1.-smoothstep(b-s,b+s,v)); }
+void main(){
+  vec3 V = normalize(-vP), N = normalize(vN)*uSide; float f = 1.-clamp(dot(N,V),0.,1.);
+  float rim = pow(f,2.7), a = atan(N.y,N.x), r = length(N.xy);
+  vec3 tint = mix(vec3(.25,.80,1.), vec3(.66,.42,1.), smoothstep(-.7,.8,N.x-.4*N.y));
+  vec3 c = tint*rim*(.80+.55*uSpin+.10*sin(uT*9.+a*3.)*uSpin); float k = rim*.20;
+  if(uSide>0.){
+    float w = box(r,.66,.84,.025)*box(a,1.85,2.72,.05); w *= .55+.45*smoothstep(.62,.86,r);
+    float w2 = box(r,.88,.93,.02)*box(a,-1.05,-.42,.08);
+    float top = box(r,.50,.57,.02)*box(a,1.95,2.35,.05);
+    c += vec3(.86,.95,1.)*(w*.62+w2*.40+top*.35); k += w*.25;
+  } else { c *= .5; k *= .5; }
+  gl_FragColor = vec4(c,k);
+}`;
+
+const FS_TUBE = `precision highp float; varying vec3 vN, vP; varying vec2 vUv; uniform float uT, uHead, uOn;
+void main(){
+  vec3 V = normalize(-vP), N = normalize(vN); float f = 1.-abs(dot(N,V)), rim = pow(f,2.1);
+  float hl = smoothstep(.55,.72,N.y)*(1.-smoothstep(.86,.95,N.y));
+  float x = vUv.x-uHead, head = exp(-x*x*60.), tail = step(x,0.)*exp(x*3.2);
+  float flow = .7+.3*sin(vUv.x*46.-uT*16.);
+  vec3 c = vec3(.62,.80,1.)*(rim*.75+hl*.45);
+  c += (vec3(1.,.86,.52)*head*1.25+vec3(1.,.62,.16)*tail*.85*flow)*uOn*(.45+.75*rim+.4*(1.-f));
+  c += vec3(1.,.66,.22)*(.10+.16*rim);
+  gl_FragColor = vec4(c, rim*.28+.05+uOn*(head*.35+tail*.18));
+}`;
+
+const FS_SHELL = `precision highp float; varying vec3 vN, vP; uniform float uT, uA;
+void main(){
+  vec3 V = normalize(-vP), N = normalize(vN); float f = 1.-clamp(dot(N,V),0.,1.), rim = pow(f,2.4);
+  vec3 rain = .55+.45*cos(6.2832*(f*1.15+N.y*.35-N.x*.2+uT*.10+vec3(0.,.33,.67)));
+  float r = length(N.xy), a = atan(N.y,N.x);
+  float w = smoothstep(.70,.74,r)*(1.-smoothstep(.84,.88,r))*smoothstep(1.7,1.85,a)*(1.-smoothstep(2.6,2.8,a));
+  vec3 c = rain*rim*1.15+vec3(1.)*w*.7;
+  gl_FragColor = vec4(c*uA,(rim*.25+w*.3)*uA);
+}`;
+
+const FS_RING = `precision highp float; varying vec2 vUv; uniform float uA, uW; uniform vec3 uCol;
+void main(){ float r = length(vUv-.5)*2., x = (r-.86)/uW; float a = exp(-x*x)*uA*smoothstep(1.,.93,r); gl_FragColor = vec4(uCol*a,0.); }`;
+
+const FS_BOLT = `precision highp float; varying vec2 vUv; uniform float uA; uniform vec3 uCol;
+void main(){ float v = abs(vUv.y-.5)*2., g = pow(1.-v,2.6), k = smoothstep(.80,.97,1.-v), e = smoothstep(0.,.06,vUv.x)*smoothstep(1.,.7,vUv.x);
+  gl_FragColor = vec4((uCol*g*1.05+vec3(1.)*k)*uA*e,0.); }`;
+
+/* ---------- itse kone ---------- */
+class Machine {
+  constructor(canvas) {
+    const T = THREE, r = this.gl = new T.WebGLRenderer({ canvas, antialias: true, alpha: false, stencil: false, powerPreference: 'high-performance' });
+    r.outputColorSpace = T.SRGBColorSpace; r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 1.12;
+    this.dpr = Math.min(devicePixelRatio || 1, 2); this.t = 0; this.slow = 0;
+    const s = this.scene = new T.Scene(); this.cam = new T.PerspectiveCamera(26, 1, .1, 60);
+    this.D = 9.4; this.spin = 0; this.angle = 0; this.shake = 0; this.hit = 0; this.hold = 0; this.tense = 0; this.win = 0;
+    this.view = null; this.drum = new Drum(); this.acc = 0; this.key = null; this.pick = null; this.events = [];
+
+    s.environment = this.studio();
+    const key = new T.DirectionalLight(0xfff0da, 2.1); key.position.set(-2.5, 5, 6); s.add(key);
+    s.add(new T.HemisphereLight(0x8fb4ff, 0x4a1f7a, .75));
+    const cyan = this.cyan = new T.PointLight(0x35c8ff, 14, 9, 1.6); cyan.position.set(-2.4, .8, -1.2); s.add(cyan);
+    const mag = new T.PointLight(0xb14bff, 12, 9, 1.6); mag.position.set(2.5, -.2, -1.2); s.add(mag);
+    const gold = this.gold = new T.PointLight(0xffb545, 0, 7, 1.5); s.add(gold);
+
+    this.back(); this.metal(); this.balls(); this.glass(); this.bolts(); this.star(); this.sparks();
+    this.resize();
+  }
+  studio() {                            // valohuone, joka heijastuu messingistä ja palloista
+    const T = THREE, s = new T.Scene(); s.background = new T.Color(0x070822);
+    const lamp = (w, h, x, y, z, c, i) => { const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: new T.Color(c).multiplyScalar(i), side: T.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); s.add(m); };
+    lamp(7, 3.2, -1, 7, 3, 0xffeccb, 7); lamp(2.2, 7, -7, 1, 1, 0x9adfff, 3.4); lamp(2.2, 7, 7, .5, 0, 0xd6a4ff, 3);
+    lamp(1.5, 5, -3.6, 2, 7, 0xffffff, 3.2); lamp(9, 2, 0, -6, 2, 0x5b2fd6, 1.6); lamp(3, 1.2, 4, 3.4, 6, 0xffd9a0, 3);
+    lamp(12, 2.6, 0, 3.2, -7, 0xffc27a, 2.2); lamp(5, 1.4, 1.5, -1.5, 8, 0xffb46b, 1.1);
+    const pm = new T.PMREMGenerator(this.gl), rt = pm.fromScene(s, .025); pm.dispose(); return rt.texture;
+  }
+  back() {
+    const T = THREE, u = this.bu = { uRes: { value: new T.Vector2() }, uC: { value: new T.Vector2() }, uH: { value: new T.Vector2() } };
+    for (const k of ['uS', 'uT', 'uSpin', 'uHit', 'uHold', 'uTense', 'uWin']) u[k] = { value: 0 };
+    const m = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({ uniforms: u, depthTest: false, depthWrite: false, vertexShader: 'void main(){ gl_Position = vec4(position.xy,0.,1.); }', fragmentShader: FS_BACK }));
+    m.frustumCulled = false; m.renderOrder = -10; this.scene.add(m);
+  }
+  metal() {
+    const T = THREE, s = this.scene;
+    const brass = new T.MeshStandardMaterial({ color: 0xe6a748, metalness: 1, roughness: .22, envMapIntensity: 1.25 });
+    const bronze = new T.MeshStandardMaterial({ color: 0xa9693a, metalness: .92, roughness: .36, envMapIntensity: 1.25 });
+    const wood = new T.MeshStandardMaterial({ color: 0x7a3b1d, metalness: .1, roughness: .35 });
+    const add = (g, m, to = s) => { const o = new T.Mesh(g, m); to.add(o); return o; };
+    const cage = this.cage = new T.Group(); s.add(cage);
+    const R = 1.075;
+    for (let i = 0; i < 4; i++) { const o = add(new T.TorusGeometry(R, .021, 10, 110), brass, cage); o.rotation.x = i * Math.PI / 4; }
+    for (const x of [-.56, 0, .56]) { const o = add(new T.TorusGeometry(Math.sqrt(R * R - x * x), x ? .015 : .021, 10, 96), brass, cage); o.rotation.y = Math.PI / 2; o.position.x = x; }
+    const nut = new T.InstancedMesh(new T.SphereGeometry(.042, 14, 10), brass, 24), M = new T.Matrix4(); let n = 0;
+    for (const x of [-.56, 0, .56]) for (let i = 0; i < 8; i++) { const q = Math.sqrt(R * R - x * x), a = i * Math.PI / 4; nut.setMatrixAt(n++, M.makeTranslation(x, Math.cos(a) * q, Math.sin(a) * q)); }
+    cage.add(nut);
+    const turn = (pts, m, to) => { const o = add(new T.LatheGeometry(pts.map(p => new T.Vector2(...p)), 48), m, to); o.rotation.z = -Math.PI / 2; return o; };
+    // navat: vasen on auki putkeen, oikealla kampi
+    turn([[.20, -1.28], [.30, -1.26], [.31, -1.16], [.38, -1.12], [.38, -1.05], [.30, -1.0], [.20, -.99], [.20, -1.28]], brass, s);
+    turn([[0, 1.0], [.36, 1.0], [.37, 1.08], [.27, 1.13], [.25, 1.22], [.17, 1.25], [.15, 1.42], [0, 1.43]], brass, cage);
+    const arm = add(new T.CapsuleGeometry(.052, .52, 6, 14), brass, cage); arm.position.set(1.4, -.27, 0);
+    add(new T.SphereGeometry(.09, 18, 14), brass, cage).position.set(1.4, 0, 0);
+    add(new T.SphereGeometry(.08, 18, 14), brass, cage).position.set(1.4, -.55, 0);
+    const grip = add(new T.CapsuleGeometry(.078, .24, 8, 18), wood, cage); grip.rotation.z = Math.PI / 2; grip.position.set(1.66, -.55, 0);
+    // jalusta
+    const cradle = add(new T.TorusGeometry(1.3, .062, 14, 80, Math.PI), bronze); cradle.rotation.z = Math.PI;
+    add(new T.TorusGeometry(1.3, .024, 10, 80, Math.PI), brass).rotation.z = Math.PI; s.children[s.children.length - 1].position.z = .055;
+    for (const x of [-1.3, 1.3]) add(new T.SphereGeometry(.1, 18, 14), brass).position.set(x, -.02, 0);
+    const base = [[0, -1.26], [.13, -1.27], [.16, -1.33], [.11, -1.40], [.15, -1.47], [.34, -1.52], [.62, -1.56], [.88, -1.60], [.96, -1.66], [.96, -1.74], [1.04, -1.76], [1.04, -1.82], [0, -1.82]];
+    // sorvattu pronssi: kiilto kulkee sektoreina jalustan ympäri, varjo kuulan alla
+    const bc = document.createElement('canvas'); bc.width = 1024; bc.height = 128; const bg = bc.getContext('2d'), sheen = bg.createLinearGradient(0, 0, 1024, 0);
+    [[0, .30], [.08, .62], [.15, .28], [.27, .95], [.36, .34], [.5, .22], [.6, .5], [.68, .24], [.8, .78], [.9, .30], [1, .30]].forEach(([p, l]) => sheen.addColorStop(p, `rgb(${255 * l | 0},${176 * l | 0},${112 * l | 0})`));
+    bg.fillStyle = sheen; bg.fillRect(0, 0, 1024, 128); const dark = bg.createLinearGradient(0, 0, 0, 128);
+    dark.addColorStop(0, 'rgba(14,4,22,.35)'); dark.addColorStop(.42, 'rgba(14,4,22,.18)'); dark.addColorStop(1, 'rgba(14,4,22,.86)'); bg.fillStyle = dark; bg.fillRect(0, 0, 1024, 128);
+    for (let i = 0; i < 90; i++) { bg.fillStyle = `rgba(${Math.random() < .5 ? '255,220,170' : '0,0,0'},${Math.random() * .07})`; bg.fillRect(0, Math.random() * 128, 1024, 1); }
+    const bt = new T.CanvasTexture(bc); bt.colorSpace = T.SRGBColorSpace; bt.wrapS = T.RepeatWrapping;
+    add(new T.LatheGeometry(base.map(p => new T.Vector2(...p)), 72), new T.MeshStandardMaterial({ map: bt, metalness: .55, roughness: .38, envMapIntensity: .8 }));
+    for (const [r0, y, w] of [[.955, -1.665, .02], [1.035, -1.765, .018], [.36, -1.525, .016]]) { const o = add(new T.TorusGeometry(r0, w, 8, 90), brass); o.rotation.x = Math.PI / 2; o.position.y = y; }
+    // lattia: hehku ja varjo
+    const floor = add(new T.CircleGeometry(3.4, 64), new T.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: VS_VIEW,
+      fragmentShader: `varying vec2 vUv; varying vec3 vN, vP; void main(){ float r = length(vUv-.5)*2.; float glow = exp(-r*r*5.)*.55; float sh = smoothstep(.42,.27,r); vec3 c = mix(vec3(.36,.18,.78),vec3(.16,.34,.92),smoothstep(0.,.8,r)); gl_FragColor = vec4(mix(c,vec3(.02,.015,.08),sh), max(glow*(1.-sh),sh*.75)); }` }));
+    floor.rotation.x = -Math.PI / 2; floor.position.y = -1.825; floor.renderOrder = -5;
+    // putki
+    const P = (...a) => new T.Vector3(...a);
+    this.path = new T.CatmullRomCurve3([P(-1.02, 0, 0), P(-1.3, .02, .02), P(-1.66, -.12, .09), P(-1.86, -.52, .24), P(-1.72, -1.0, .46), P(-1.28, -1.32, .72), P(-.78, -1.42, .95)]);
+    const tu = this.tu = { uT: { value: 0 }, uHead: { value: -1 }, uOn: { value: 0 } };
+    const tube = add(new T.TubeGeometry(this.path, 90, .182, 24), new T.ShaderMaterial({ uniforms: tu, vertexShader: VS_VIEW, fragmentShader: FS_TUBE, transparent: true, depthWrite: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor }));
+    tube.renderOrder = 6; this.rings = [];
+    for (const u of [.1, .42, .72, .985]) {
+      const m = brass.clone(), o = add(new T.TorusGeometry(.198, u > .9 ? .042 : .032, 12, 40), m); m.emissive = new T.Color(0xff9a1e); m.emissiveIntensity = 0;
+      o.position.copy(this.path.getPointAt(u)); o.lookAt(o.position.clone().add(this.path.getTangentAt(u))); this.rings.push([u, m]);
+    }
+  }
+  balls() {
+    const T = THREE, W = 3840, H = 640, c = document.createElement('canvas'); c.width = W; c.height = H; this.atlas = c;
+    const tex = this.atlasTex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 4; this.paint();
+    const geo = new T.SphereGeometry(BR, 26, 18), cell = new Float32Array(150);
+    for (let i = 0; i < 75; i++) { cell[i * 2] = (i % 15) / 15; cell[i * 2 + 1] = 1 - ((i / 15 | 0) + 1) / 5; }
+    geo.setAttribute('aCell', new T.InstancedBufferAttribute(cell, 2));
+    this.glow = new T.InstancedBufferAttribute(new Float32Array(75), 1); this.shade = new T.InstancedBufferAttribute(this.drum.shade, 1);
+    geo.setAttribute('aGlow', this.glow); geo.setAttribute('aShade', this.shade);
+    const m = new T.MeshStandardMaterial({ map: tex, roughness: .16, metalness: 0, envMapIntensity: .95 });
+    m.onBeforeCompile = sh => {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aCell; attribute float aGlow, aShade; varying float vGlow, vShade;')
+        .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = uv*vec2(1./15.,.2)+aCell; vGlow = aGlow; vShade = aShade;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vGlow, vShade;')
+        .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= vShade;')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.,.62,.16)*vGlow;');
+    };
+    const im = this.im = new T.InstancedMesh(geo, m, 75); im.instanceMatrix.setUsage(T.DynamicDrawUsage); im.frustumCulled = false; this.scene.add(im);
+  }
+  paint() {
+    const g = this.atlas.getContext('2d');
+    for (let i = 0; i < 75; i++) paintBall(g, (i % 15) * 256, (i / 15 | 0) * 128, 256, 128, i + 1, false);
+    this.atlasTex.needsUpdate = true; this.face = 0;
+  }
+  glass() {
+    const T = THREE, g = new T.SphereGeometry(1.03, 64, 44); this.gu = [];
+    for (const [side, order] of [[-1, 2], [1, 5]]) {
+      const u = { uT: { value: 0 }, uSpin: { value: 0 }, uSide: { value: side } }; this.gu.push(u);
+      const m = new T.Mesh(g, new T.ShaderMaterial({ uniforms: u, vertexShader: VS_VIEW, fragmentShader: FS_GLASS, side: side < 0 ? T.BackSide : T.FrontSide, transparent: true, depthWrite: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor }));
+      m.renderOrder = order; this.scene.add(m);
+    }
+  }
+  bolts() {
+    const T = THREE, SEG = 20; this.arcs = [];
+    for (let b = 0; b < 8; b++) {
+      const g = new T.BufferGeometry(), uv = [], ix = [];
+      for (let i = 0; i <= SEG; i++) { uv.push(i / SEG, 0, i / SEG, 1); if (i < SEG) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); }
+      g.setAttribute('position', new T.BufferAttribute(new Float32Array((SEG + 1) * 6), 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(ix);
+      const u = { uA: { value: 0 }, uCol: { value: new T.Color(b % 4 === 3 ? 0xffa63a : 0x2fb4ff) } };
+      const m = new T.Mesh(g, new T.ShaderMaterial({ uniforms: u, vertexShader: VS_VIEW.replace('normalize(normalMatrix*normal)', 'vec3(0.)'), fragmentShader: FS_BOLT, transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneFactor }));
+      m.frustumCulled = false; m.renderOrder = 4; m.visible = false; this.scene.add(m); this.arcs.push({ m, u, SEG, life: 0, next: Math.random() * .3 });
+    }
+  }
+  zap(b, i) {
+    // Kaari kulkee lasin pintaa pitkin navasta kohti satunnaista pistettä, kuten plasmapallossa.
+    const T = THREE, left = i % 2 ? -1 : 1, R = i < 5 ? 1.05 : 1.13, A = new T.Vector3(left * .97, (Math.random() - .5) * .3, .22).normalize(), B = new T.Vector3();
+    const reach = .5 + Math.random() * 1.15, dir = (Math.random() - .5) * 2.3; B.set(left * Math.cos(reach), Math.sin(reach) * Math.sin(dir), Math.sin(reach) * Math.cos(dir)).normalize();
+    const p = b.m.geometry.attributes.position, C = this.cam.position, side = new T.Vector3(), P = new T.Vector3(), N = new T.Vector3(), L = new T.Vector3(), V = new T.Vector3();
+    const pts = []; let o1 = 0, o2 = 0; const across = new T.Vector3().crossVectors(A, B).normalize();
+    for (let k = 0; k <= b.SEG; k++) {
+      const t = k / b.SEG, env = Math.sin(Math.PI * Math.min(1, t * 1.15)) + t * .5; o1 = o1 * .66 + (Math.random() - .5) * .19; o2 = o2 * .6 + (Math.random() - .5) * .05;
+      pts.push(P.copy(A).lerp(B, t).addScaledVector(across, o1 * env).normalize().multiplyScalar(R + o2 * env).clone());
+    }
+    const w = i < 5 ? .125 : .085;
+    pts.forEach((q, k) => {
+      L.copy(pts[Math.min(k + 1, b.SEG)]).sub(pts[Math.max(k - 1, 0)]); side.crossVectors(L, V.copy(C).sub(q)).normalize().multiplyScalar(w * (1 - k / b.SEG * .6));
+      p.setXYZ(k * 2, q.x - side.x, q.y - side.y, q.z - side.z); p.setXYZ(k * 2 + 1, q.x + side.x, q.y + side.y, q.z + side.z);
+    });
+    p.needsUpdate = true; b.life = b.max = .12 + Math.random() * .16; b.m.visible = true;
+  }
+  star() {                              // iso pallo, joka lentää kohti katsojaa
+    const T = THREE, c = document.createElement('canvas'); c.width = 1024; c.height = 512; this.heroCanvas = c;
+    const tex = this.heroTex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 8;
+    const h = this.hero = new T.Group(); h.visible = false; this.scene.add(h);
+    this.heroBall = new T.Mesh(new T.SphereGeometry(1, 56, 40), new T.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: .42, roughness: .34, metalness: 0, envMapIntensity: .42 })); h.add(this.heroBall);
+    const gu = this.su = { uT: { value: 0 }, uA: { value: 1 } };
+    const shell = this.shell = new T.Mesh(new T.SphereGeometry(1.13, 56, 40), new T.ShaderMaterial({ uniforms: gu, vertexShader: VS_VIEW, fragmentShader: FS_SHELL, transparent: true, depthWrite: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor })); shell.renderOrder = 12; h.add(shell);
+    const dot = document.createElement('canvas'); dot.width = dot.height = 128; const g = dot.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.22, 'rgba(255,255,255,.55)'); gr.addColorStop(.55, 'rgba(255,255,255,.14)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    const glowTex = new T.CanvasTexture(dot), spr = (c, o) => { const m = new T.Sprite(new T.SpriteMaterial({ map: glowTex, color: c, blending: T.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, toneMapped: false })); m.renderOrder = o; this.scene.add(m); return m; };
+    this.halo = spr(0xffb030, 7); this.comet = spr(0xffc860, 8); this.flash = spr(0xfff0cf, 14); this.flash.material.depthTest = false;
+    this.waves = [0, 1].map(i => { const u = { uA: { value: 0 }, uW: { value: .05 }, uCol: { value: new T.Color(i ? 0x59d8ff : 0xffcf6a) } };
+      const m = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({ uniforms: u, vertexShader: VS_VIEW, fragmentShader: FS_RING, transparent: true, depthWrite: false, depthTest: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneFactor })); m.renderOrder = 13; m.visible = false; this.scene.add(m); return { m, u, t: 9 }; });
+  }
+  sparks() {
+    const T = THREE, N = 520; const g = new T.BufferGeometry();
+    this.sp = { N, i: 0, p: new Float32Array(N * 3), v: new Float32Array(N * 3), c: new Float32Array(N * 4), s: new Float32Array(N), life: new Float32Array(N), max: new Float32Array(N).fill(1), g: new Float32Array(N), k: new Float32Array(N) };
+    g.setAttribute('position', new T.BufferAttribute(this.sp.p, 3)); g.setAttribute('aC', new T.BufferAttribute(this.sp.c, 4)); g.setAttribute('aS', new T.BufferAttribute(this.sp.s, 1));
+    const u = this.pu = { uK: { value: 100 } };
+    const m = new T.Points(g, new T.ShaderMaterial({ uniforms: u, transparent: true, depthWrite: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneFactor,
+      vertexShader: 'attribute vec4 aC; attribute float aS; varying vec4 vC; uniform float uK; void main(){ vC = aC; vec4 p = modelViewMatrix*vec4(position,1.); gl_PointSize = max(1.,aS*uK/-p.z); gl_Position = projectionMatrix*p; }',
+      fragmentShader: 'varying vec4 vC; void main(){ float d = length(gl_PointCoord-.5)*2., a = pow(max(0.,1.-d),2.4); gl_FragColor = vec4((vC.rgb*a+vec3(1.)*pow(a,5.)*.6)*vC.a,0.); }' }));
+    m.frustumCulled = false; m.renderOrder = 11; this.scene.add(m); this.points = m;
+  }
+  spark(p, v, life, size, color, grav = 3, drag = 1.2) {
+    const s = this.sp, i = s.i = (s.i + 1) % s.N, a = i * 3; s.p[a] = p.x; s.p[a + 1] = p.y; s.p[a + 2] = p.z; s.v[a] = v[0]; s.v[a + 1] = v[1]; s.v[a + 2] = v[2];
+    s.life[i] = s.max[i] = life; s.s[i] = s.k[i] = size; s.g[i] = grav; s.drag = drag; s.c.set(color, i * 4); s.c[i * 4 + 3] = 1;
+  }
+  resize(w = innerWidth, h = innerHeight) {
+    this.w = w; this.h = h; this.gl.setPixelRatio(this.dpr); this.gl.setSize(w, h, false);
+  }
+  /* Kuvan rajaus: kone piirtyy annettuun kohtaan sivua, mutta valot ja kipinät saavat levitä koko ruudulle. */
+  frameTo(rect, dt) {
+    const v = this.view || (this.view = { ...rect }), k = this.fresh ? 1 : 1 - Math.exp(-dt * 9); this.fresh = false;
+    for (const q of ['x', 'y', 'w', 'h']) v[q] += (rect[q] - v[q]) * k;
+    const s = this.px = Math.min(v.w / 4.26, v.h / 3.2), f = s * this.D, cx = this.cx = v.x + v.w / 2 + .12 * s, cy = this.cy = v.y + v.h / 2, n = .1, far = 60, c = this.cam;
+    const sway = calm ? 0 : 1, sh = this.shake * .05;
+    c.position.set(Math.sin(this.t * .23) * .55 * sway + (Math.random() - .5) * sh, .95 + Math.sin(this.t * .31) * .12 * sway + (Math.random() - .5) * sh, this.D - this.spin * .5);
+    c.lookAt(0, -.36, 0); c.updateMatrixWorld();
+    c.projectionMatrix.makePerspective(-cx / f * n, (this.w - cx) / f * n, cy / f * n, (cy - this.h) / f * n, n, far);
+    c.projectionMatrixInverse.copy(c.projectionMatrix).invert(); this.f = f;
+  }
+  at(px, py, dist, out) {               // sivun piste -> paikka 3D-tilassa
+    return out.set((px - this.cx) / this.f * dist, (this.cy - py) / this.f * dist, -dist).applyMatrix4(this.cam.matrixWorld);
+  }
+  /* s = moment(...), n = arvottava numero, prev = edellinen, rects = { stage, hero, slot } */
+  frame(dt, s, n, prev, rects, tense) {
+    const T = THREE, V = this.V || (this.V = Array.from({ length: 8 }, () => new T.Vector3()));
+    dt = Math.min(dt, .05); this.t += dt;
+    const draw = s.phase === 'draw' || s.phase === 'win', tau = draw ? s.tau : -1, key = s.r * 100 + s.k;
+    // pyörimisnopeus arvonnan vaiheen mukaan
+    let target = .035;
+    if (draw && tau < T_STOP) target = ramp(tau, 0, 650); else if (s.phase === 'lobby' && s.left < 6000) target = .28;
+    const old = this.spin; this.spin += (target - this.spin) * Math.min(1, dt * (target > this.spin ? 5 : 3.2)); if (calm) this.spin = Math.min(this.spin, .35);
+    const om = 5.4 * this.spin; this.angle += om * dt; this.cage.rotation.x = this.angle;
+    // pallot: arvottu poistuu kuulasta, muut jäävät
+    const out = s.round ? s.round.balls.slice(0, Math.max(0, s.k)).map(b => b.n) : (s.gone || []); if (tau >= T_PICK) out.push(n);
+    const sig = s.r + ':' + out.length + ':' + (s.id || '');
+    if (sig !== this.sig) {
+      if (tau >= T_PICK && tau < REVEAL && this.key === key && this.drum.on[n - 1]) this.pick = { key, p: new T.Vector3().fromArray(this.drum.p, (n - 1) * 3) };
+      this.sig = sig; const o = new Set(out); this.drum.want(range(75, 1).filter(x => !o.has(x)));
+    }
+    this.key = key;
+    this.acc = Math.min(this.acc + dt, .05); const stir = this.spin > .3 ? (this.spin - .3) * 1.43 : 0;
+    while (this.acc >= 1 / 120) { this.drum.step(1 / 120, om, stir); this.acc -= 1 / 120; }
+    this.frameTo(rects.stage, dt);
+
+    // iso pallo: missä vaiheessa näytöstä ollaan
+    const dist = this.D - 2.9, H = rects.hero, end = this.at(H.x + H.w / 2, H.y + H.h / 2, dist, V[0]), rEnd = H.w / 2 / this.f * dist, big = this.at(mix(this.cx, H.x + H.w / 2, .5), mix(this.cy, H.y + H.h / 2, .35), dist, V[1]);
+    let show = 0, pos = V[2], rad = 0, turn = 0, holdT = 0, num = n;
+    const glow = this.glow.array; glow.fill(0); let ride = null, on = 0, head = -1;
+    if (draw && tau < 520 && prev && s.k > 0) {                       // edellinen lähtee viimeisimpien riviin
+      const t = smooth(tau / 520), S = rects.slot; num = prev; show = 1;
+      if (S) { this.at(S.x + S.w / 2, S.y + S.h / 2, dist, V[3]); pos.copy(end).lerp(V[3], t); pos.y += Math.sin(t * Math.PI) * .12; rad = mix(rEnd, S.w / 2 / this.f * dist, t); }
+      else { pos.copy(end); rad = rEnd * (1 - t); }
+      turn = -t * 1.2; holdT = 1 - t; if (t > .97) show = 0;
+    } else if (tau >= T_PICK && tau < T_OUT) {
+      ride = V[4]; const hub = V[5].set(-.9, 0, 0);
+      if (tau < T_TUBE) {
+        const t = smooth(ramp(tau, T_PICK, T_TUBE)), from = this.pick && this.pick.key === key ? this.pick.p : V[6].set(.1, -.5, .3), m = V[7].set(from.x * .4 - .35, Math.max(from.y, .1) + .35, from.z * .6 + .15);
+        ride.copy(from).multiplyScalar((1 - t) ** 2).addScaledVector(m, 2 * t * (1 - t)).addScaledVector(hub, t * t); glow[n - 1] = .25 + t * .9; on = t * .5; head = -.05;
+      } else { const t = ramp(tau, T_TUBE, T_OUT), u = t * t * .45 + t * .55; this.path.getPointAt(u, ride); glow[n - 1] = 1.15; on = 1; head = u; turn = u * 14; }
+    } else if (tau >= T_OUT) {
+      show = 1; const t = ramp(tau, T_OUT, REVEAL), settle = smooth(ramp(tau, REVEAL + 750, REVEAL + 1350)), from = this.path.getPointAt(1, V[4]), e = t * t * (2.2 - 1.2 * t);
+      const pop = 1 + .10 * Math.exp(-(tau - REVEAL) / 130) * (tau > REVEAL ? Math.cos((tau - REVEAL) / 45) : 0);
+      pos.copy(from).lerp(big, e); pos.y += Math.sin(t * Math.PI) * .55; pos.lerp(end, settle);
+      rad = mix(mix(BR, rEnd * 1.62, e), rEnd, settle) * pop; turn = tau < REVEAL ? (1 - t) * -15 : Math.exp((REVEAL - tau) / 170) * Math.sin((tau - REVEAL) / 62) * .55; holdT = tau >= REVEAL ? 1 : t * .3; on = 1 - t; head = 1.05;
+      if (tau > REVEAL + 1350) pos.y += Math.sin((tau - REVEAL - 1350) / 700) * .018;
+    }
+    // esineet paikoilleen
+    const M = this.M || (this.M = new T.Matrix4()), Q = this.Q || (this.Q = new T.Quaternion()), one = this.one || (this.one = new T.Vector3(1, 1, 1)), D = this.drum;
+    for (let i = 0; i < 75; i++) {
+      if (ride && i === n - 1) { Q.setFromAxisAngle(V[6].set(.3, .2, 1).normalize(), turn); M.compose(ride, Q, one); }
+      else if (D.on[i]) { Q.fromArray(D.q, i * 4); M.compose(V[6].fromArray(D.p, i * 3), Q, one); }
+      else M.makeScale(0, 0, 0);
+      this.im.setMatrixAt(i, M);
+    }
+    this.im.instanceMatrix.needsUpdate = true; this.glow.needsUpdate = true; this.shade.needsUpdate = true;
+    this.hero.visible = show > 0;
+    if (show) {
+      if (this.face !== num) { this.face = num; paintBall(this.heroCanvas.getContext('2d'), 0, 0, 1024, 512, num, true); this.heroTex.needsUpdate = true; }
+      this.hero.position.copy(pos); this.hero.scale.setScalar(rad);
+      M.lookAt(this.cam.position, pos, V[6].set(0, 1, 0)); this.hero.quaternion.setFromRotationMatrix(M);
+      const idle = calm ? 0 : Math.sin(this.t * .9) * .13; this.heroBall.quaternion.setFromEuler(this.E ? this.E.set(turn * .55 + idle * .5, turn + idle, turn * .1) : (this.E = new T.Euler()));
+      this.su.uT.value = this.t;
+    }
+    // hehkut
+    const lerpTo = (k, v, sp) => this[k] += (v - this[k]) * Math.min(1, dt * sp);
+    lerpTo('hold', holdT, 9); lerpTo('tense', tense ? 1 : 0, 2); lerpTo('win', s.phase === 'win' || s.phase === 'over' ? 1 : 0, 3);
+    this.hit *= Math.exp(-dt * 4.2); this.shake *= Math.exp(-dt * 6);
+    this.halo.visible = show > 0; this.halo.position.copy(pos).addScaledVector(V[6].copy(pos).sub(this.cam.position).normalize(), rad * 1.4); this.halo.scale.setScalar(rad * 5.4); this.halo.material.opacity = Math.min(1, this.hold * .62 + this.hit * .5);
+    this.comet.visible = !!ride; if (ride) { this.comet.position.copy(ride); this.comet.scale.setScalar(.95); this.comet.material.opacity = Math.min(1, glow[n - 1]) * .8; }
+    this.flash.visible = this.hit > .02; this.flash.position.copy(pos); this.flash.scale.setScalar(rEnd * (7 + 12 * (1 - this.hit))); this.flash.material.opacity = this.hit ** 1.5 * .8;
+    this.gold.position.copy(ride || pos).add(V[6].set(0, .1, .5)); this.gold.intensity = ride ? 9 * on : 16 * this.hold + 40 * this.hit;
+    this.cyan.intensity = 14 + 34 * stir * (.6 + Math.random() * .4);
+    this.tu.uT.value = this.t; this.tu.uHead.value = head; this.tu.uOn.value += (on - this.tu.uOn.value) * Math.min(1, dt * 14);
+    for (const [u, m] of this.rings) m.emissiveIntensity = Math.exp(-((head - u) ** 2) * 90) * on * 2.4 + .02;
+    for (const u of this.gu) { u.uT.value = this.t; u.uSpin.value = stir; }
+    // salamat
+    this.arcs.forEach((b, i) => {
+      if (stir > .35 && !calm) { b.next -= dt; if (b.next <= 0) { this.zap(b, i); b.next = b.life + Math.random() * .12; if (Math.random() < .35) this.events.push('zap'); } }
+      b.life -= dt; if (b.life <= 0) b.m.visible = false; else b.u.uA.value = (.55 + .45 * Math.random()) * clamp(b.life / b.max * 2.2) * clamp(stir * 1.4);
+    });
+    this.emit(dt, s, tau, ride, stir, pos, rad);
+    // paineaallot
+    for (const w of this.waves) { w.t += dt; const t = w.t / .85; w.m.visible = t > 0 && t < 1; if (w.m.visible) { w.m.position.copy(pos); w.m.quaternion.copy(this.cam.quaternion); w.m.scale.setScalar(rEnd * (1.2 + outCubic(t) * 5.5)); w.u.uA.value = (1 - t) ** 1.8 * .9; w.u.uW.value = .03 + .045 * t; } }
+    // tausta
+    const b = this.bu, d = this.dpr; b.uRes.value.set(this.w * d, this.h * d); b.uC.value.set(this.cx * d, (this.h - this.cy) * d); b.uS.value = this.px * d; b.uT.value = this.t; b.uSpin.value = stir;
+    if (show) { V[6].copy(pos).applyMatrix4(this.cam.matrixWorldInverse.copy(this.cam.matrixWorld).invert()); this.hx = this.cx + V[6].x / -V[6].z * this.f; this.hy = this.cy - V[6].y / -V[6].z * this.f; }
+    b.uH.value.set((this.hx ?? this.cx) * d, (this.h - (this.hy ?? this.cy)) * d); b.uHit.value = this.hit * .8; b.uHold.value = this.hold; b.uTense.value = this.tense; b.uWin.value = this.win;
+    this.pu.uK.value = this.f * d; if (!this.mute) this.gl.render(this.scene, this.cam);
+  }
+  boom() {                              // numero paljastuu
+    const pos = this.hero.position; this.hit = calm ? .3 : 1; this.shake = calm ? 0 : 1;
+    this.waves[0].t = 0; this.waves[1].t = -.09;
+    const pal = [[1, .78, .32], [1, .56, .18], [1, .93, .7], [.4, .85, 1], [1, .42, .36]];
+    for (let i = 0; i < (calm ? 30 : 230); i++) { const a = Math.random() * 6.283, b = Math.acos(Math.random() * 2 - 1), v = 1.6 + Math.random() ** 2 * 5.2; this.spark(pos, [Math.sin(b) * Math.cos(a) * v, Math.sin(b) * Math.sin(a) * v + .8, Math.cos(b) * v * .7], .6 + Math.random() * 1.1, .05 + Math.random() * .11, pal[Math.random() * 5 | 0], 3.6, 1.7); }
+  }
+  emit(dt, s, tau, ride, stir, pos, rad) {
+    const T = THREE, P = this.P || (this.P = new T.Vector3()), rnd = (a = 1) => (Math.random() - .5) * a, sp = this.sp;
+    if (ride && !calm) for (let i = 0; i < 4; i++) this.spark(P.copy(ride).add(this.V[6].set(rnd(.16), rnd(.16), rnd(.16))), [rnd(.9), rnd(.9) + .3, rnd(.9)], .35 + Math.random() * .5, .05 + Math.random() * .07, Math.random() < .3 ? [1, .95, .75] : [1, .66, .2], .8, 1.5);
+    if (tau >= T_OUT && tau < REVEAL && !calm) for (let i = 0; i < 5; i++) this.spark(P.copy(pos).add(this.V[6].set(rnd(rad * 1.4), rnd(rad * 1.4), 0)), [rnd(1.4), rnd(1.4) - .6, rnd(.8)], .3 + Math.random() * .5, .06 + Math.random() * .08, [1, .72, .26], 1, 1.5);
+    if (stir > .5 && Math.random() < dt * 40 && !calm) { const l = Math.random() < .5 ? -1 : 1; this.spark(P.set(l * 1.08, rnd(.4), .2), [l * (.5 + Math.random() * 1.6), 1 + Math.random() * 1.6, rnd(1.6) + .6], .5 + Math.random() * .6, .04 + Math.random() * .05, [.45, .85, 1], 5, .6); }
+    if (tau > REVEAL && Math.random() < dt * 14) this.spark(P.copy(pos).add(this.V[6].set(rnd(rad * 3), -rad * .8 + rnd(rad), rnd(.6))), [rnd(.3), .35 + Math.random() * .6, 0], 1.2 + Math.random(), .03 + Math.random() * .04, [1, .76, .34], -.1, .3);
+    for (let i = 0; i < sp.N; i++) {
+      if (sp.life[i] <= 0) { sp.s[i] = 0; continue; }
+      const a = i * 3, f = Math.exp(-dt * 1.4); sp.life[i] -= dt; sp.v[a] *= f; sp.v[a + 1] = sp.v[a + 1] * f - sp.g[i] * dt; sp.v[a + 2] *= f;
+      sp.p[a] += sp.v[a] * dt; sp.p[a + 1] += sp.v[a + 1] * dt; sp.p[a + 2] += sp.v[a + 2] * dt;
+      const l = clamp(sp.life[i] / sp.max[i]); sp.c[i * 4 + 3] = Math.min(1, l * 1.8); sp.s[i] = sp.k[i] * (.4 + .6 * l);
+    }
+    const g = this.points.geometry.attributes; g.position.needsUpdate = g.aC.needsUpdate = g.aS.needsUpdate = true;
+  }
+}
+
+/* ============================================================
+   JUHLA JA ÄÄNET: konfetti, ilotulitus, tehosteet, kuuluttaja
+   ============================================================ */
+const fx = {
+  c: null, g: null, list: [], w: 0, h: 0, next: 0, dirty: false,
+  init() { this.c = $('#fx'); this.g = this.c.getContext('2d'); this.size(); },
+  size() { const d = Math.min(devicePixelRatio || 1, 1.5); this.d = d; this.w = innerWidth; this.h = innerHeight; this.c.width = this.w * d; this.c.height = this.h * d; },
+  paper(n, x, y, angle, spread, power) {
+    if (calm) return;
+    const cols = ['#ffcf4a', '#ff9f1c', '#ff6a5b', '#62e2e6', '#a044f0', '#fff1b8'];
+    for (let i = 0; i < n; i++) {
+      const a = angle + (Math.random() - .5) * spread, v = power * (.45 + Math.random() * .75);
+      this.list.push({ k: 'c', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: Math.random() * 6, vr: (Math.random() - .5) * 9, p: Math.random() * 6, vp: 5 + Math.random() * 9, w: 5 + Math.random() * 6, h: 8 + Math.random() * 9, c: cols[Math.random() * cols.length | 0], life: 4.5 + Math.random() * 2 });
+    }
+  },
+  rocket() {
+    const x = this.w * (.12 + Math.random() * .76);
+    this.list.push({ k: 'r', x, y: this.h + 10, vx: (Math.random() - .5) * 60, vy: -this.h * (.95 + Math.random() * .25), top: this.h * (.10 + Math.random() * .34), c: ['255,200,80', '255,120,96', '98,226,230', '190,120,255', '255,240,190'][Math.random() * 5 | 0], life: 3 });
+  },
+  burst(x, y, c) {
+    const n = 64, R = Math.min(this.w, this.h) * (.42 + Math.random() * .28);
+    for (let i = 0; i < n; i++) { const a = i / n * 6.283 + Math.random() * .1, v = R * (.72 + Math.random() * .38) * (i % 3 ? 1 : .55), m = .9 + Math.random() * .7; this.list.push({ k: 's', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, c: i % 7 ? c : '255,255,255', life: m, max: m }); }
+    this.list.push({ k: 'f', x, y, c, life: .35, max: .35, R }); snd.boom(.5 + Math.random() * .5, x / this.w * 2 - 1);
+  },
+  frame(dt, party) {
+    if (party && !calm && (this.next -= dt) <= 0) { this.rocket(); if (Math.random() < .35) this.rocket(); this.next = .4 + Math.random() * .5; }
+    const g = this.g, L = this.list;
+    if (!L.length) { if (this.dirty) { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, this.c.width, this.c.height); this.dirty = false; } return; }
+    this.dirty = true; g.setTransform(this.d, 0, 0, this.d, 0, 0); g.clearRect(0, 0, this.w, this.h);
+    g.globalCompositeOperation = 'lighter'; g.lineCap = 'round';
+    for (const o of L) {
+      o.life -= dt;
+      if (o.k === 'c') continue;
+      if (o.k === 'f') { const a = o.life / o.max, gr = g.createRadialGradient(o.x, o.y, 0, o.x, o.y, o.R * .7); gr.addColorStop(0, `rgba(${o.c},${.55 * a})`); gr.addColorStop(1, `rgba(${o.c},0)`); g.fillStyle = gr; g.fillRect(o.x - o.R, o.y - o.R, o.R * 2, o.R * 2); continue; }
+      if (o.k === 's') { const f = Math.exp(-dt * 2.1); o.vx *= f; o.vy = o.vy * f + 150 * dt; }
+      o.x += o.vx * dt; o.y += o.vy * dt;
+      const a = o.k === 's' ? clamp(o.life / o.max * 1.5) : 1, q = o.k === 's' ? .05 : .06;
+      g.strokeStyle = `rgba(${o.c},${a})`; g.lineWidth = o.k === 's' ? 2.4 : 3.2; g.beginPath(); g.moveTo(o.x, o.y); g.lineTo(o.x - o.vx * q, o.y - o.vy * q); g.stroke();
+      if (o.k === 'r' && o.y < o.top) { o.life = 0; this.burst(o.x, o.y, o.c); }
+    }
+    g.globalCompositeOperation = 'source-over';
+    for (const o of L) if (o.k === 'c') {
+      const f = Math.exp(-dt * 1.5); o.vx = o.vx * f + Math.sin(o.p) * 26 * dt; o.vy = o.vy * f + 330 * dt; o.x += o.vx * dt; o.y += o.vy * dt; o.r += o.vr * dt; o.p += o.vp * dt;
+      if (o.y > this.h + 30) o.life = 0;
+      const s = Math.cos(o.p), d = this.d, C = Math.cos(o.r), S = Math.sin(o.r); g.setTransform(C * d, S * d, -S * s * d, C * s * d, o.x * d, o.y * d); g.globalAlpha = clamp(o.life); g.fillStyle = o.c; g.fillRect(-o.w / 2, -o.h / 2, o.w, o.h);
+    }
+    g.globalAlpha = 1; this.list = this.list.filter(o => o.life > 0);
+  },
+};
+
+/* Äänet ovat oikeita tallenteita kahdessa tiedostossa. Luvut: aloituskohta ja kesto sekunteina.
+   aanet.mp3: muovinoppien kolahdukset (@3d-dice/dice-box-threejs, MIT, (c) 2022 3D Dice), hurraava yleisö
+   (Freesound 221567 ja 221568, AlaskaRobotics, CC0), ilotulitus (Freesound 117615, soundmary, CC0),
+   rumpu, kellot ja tikitys (SFX Kit by Wyzowl, CC0).
+   kuuluttaja-jarmo.mp3: ElevenLabs, ääni "Jarmo - Energetic, Persuasive Announcer".
+   MIT License: Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+   associated documentation files, to deal in the Software without restriction, including without limitation the rights
+   to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, subject to the
+   condition that the above copyright notice and this permission notice shall be included in all copies or substantial
+   portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND. */
+const SOUNDS = {
+  aanet: {"osuma0":[0.51,0.2241], "osuma1":[0.8541,0.2536], "osuma2":[1.2277,0.2386], "osuma3":[1.5863,0.21], "osuma4":[1.9163,0.21], "osuma5":[2.2463,0.21], "osuma6":[2.5763,0.21], "osuma7":[2.9062,0.2698], "osuma8":[3.296,0.21], "osuma9":[3.626,0.21], "hakki0":[3.956,0.3439], "hakki1":[4.4198,0.2678], "hakki2":[4.8076,0.2619], "hakki3":[5.1895,0.255], "kolina":[5.7144,3.6], "putki":[9.5844,1.3], "ulos":[11.0044,0.491], "paljastus":[11.6154,2.3], "oma":[14.0354,1.0465], "tikki":[15.2019,0.09], "kipina":[15.4119,0.16], "pamaus0":[15.6919,1.6091], "pamaus1":[17.4209,1.6091], "pamaus2":[19.15,1.5091], "yleiso":[20.7791,4.5]},
+  kuuluttaja: {"1":[0.51,1.042], "2":[1.682,0.88], "3":[2.692,0.801], "4":[3.623,0.848], "5":[4.601,1.023], "6":[5.754,0.969], "7":[6.852,1.082], "8":[8.065,1.202], "9":[9.397,1.341], "10":[10.868,1.192], "11":[12.19,1.278], "12":[13.598,1.467], "13":[15.195,1.414], "14":[16.739,1.542], "15":[18.411,1.418], "16":[19.959,1.113], "17":[21.202,1.503], "18":[22.835,1.231], "19":[24.196,1.272], "20":[25.598,1.183], "21":[26.91,1.544], "22":[28.584,1.475], "23":[30.189,1.494], "24":[31.814,1.47], "25":[33.414,1.482], "26":[35.025,1.506], "27":[36.662,1.485], "28":[38.277,1.667], "29":[40.074,1.419], "30":[41.624,1.127], "31":[42.881,1.678], "32":[44.689,1.516], "33":[46.335,1.587], "34":[48.052,1.608], "35":[49.79,1.653], "36":[51.573,1.609], "37":[53.312,1.653], "38":[55.095,2.03], "39":[57.255,1.939], "40":[59.325,1.629], "41":[61.083,1.392], "42":[62.606,1.488], "43":[64.223,1.915], "44":[66.268,1.613], "45":[68.011,1.767], "46":[69.908,2.085], "47":[72.123,1.875], "48":[74.128,1.79], "49":[76.048,1.913], "50":[78.091,1.488], "51":[79.709,1.505], "52":[81.344,1.617], "53":[83.091,1.72], "54":[84.941,1.667], "55":[86.738,1.606], "56":[88.474,1.512], "57":[90.115,1.694], "58":[91.939,1.676], "59":[93.745,1.705], "60":[95.58,1.196], "61":[96.906,1.616], "62":[98.653,1.635], "63":[100.417,1.489], "64":[102.036,1.538], "65":[103.704,1.557], "66":[105.392,1.627], "67":[107.149,1.866], "68":[109.145,1.803], "69":[111.078,1.864], "70":[113.072,1.549], "71":[114.751,1.787], "72":[116.668,1.759], "73":[118.557,1.691], "74":[120.378,1.643], "75":[122.151,1.613], "alku":[123.894,2.336], "voitto1":[126.36,2.324], "voitto2":[128.813,2.291], "voitto3":[131.234,2.396], "voitto9":[133.761,3.394], "kierros":[137.284,1.746], "loppu":[139.16,2.361]},
+};
+const FILES = { aanet: 'aanet.mp3', kuuluttaja: 'kuuluttaja-jarmo.mp3' };
+const any = n => Math.random() * n | 0;
+const snd = {
+  ctx: null, on: true, voice: false, bank: {}, wait: {}, budget: 0,
+  unlock() {
+    if (!this.ctx) {
+      const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
+      const c = this.ctx = new C(), comp = this.end = c.createDynamicsCompressor(), soft = c.createWaveShaper(); this.out = c.createGain(); this.out.connect(comp);
+      comp.threshold.value = -15; comp.ratio.value = 5; comp.attack.value = .003; comp.release.value = .22;
+      soft.curve = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh((i / 512 - 1) * 1.15) * .93); comp.connect(soft); soft.connect(c.destination); this.last = soft;   // pehmeä rajoitin, ei säröä
+      const b = this.buf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      if (this.on) this.load('aanet'); if (this.voice) this.load('kuuluttaja');
+    }
+    if (this.ctx.state === 'suspended') this.ctx.resume();
+  },
+  load(name) {                          // haetaan kerran; jos haku ei onnistu, pelissä soivat varaäänet
+    return this.wait[name] = this.wait[name] || (async () => {
+      const raw = await (await fetch(FILES[name])).arrayBuffer(), C = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      const decode = rate => new Promise((ok, no) => { const p = new C(1, 1, rate).decodeAudioData(raw.slice(0), ok, no); p?.catch?.(no); });
+      const buf = name === 'aanet' ? await decode(44100) : await decode(24000).catch(() => decode(44100));
+      // Selaimet jättävät MP3:n alkuun eripituisen tauon: tahtimerkki 0,2 s kohdalla kertoo todellisen siirtymän.
+      const d = buf.getChannelData(0), stop = Math.min(d.length, buf.sampleRate * .45); let i = 0; while (i < stop && Math.abs(d[i]) < .35) i++;
+      this.bank[name] = { buf, off: i < stop ? i / buf.sampleRate - .2 : 0, map: SOUNDS[name] };
+    })().catch(() => { delete this.wait[name]; });
+  },
+  ok() { return this.on && this.ctx && this.ctx.state === 'running' && !document.hidden; },
+  play(id, { g = 1, rate = 1, pan = 0, at = 0, from = 'aanet', to = this.out } = {}) {
+    const b = this.bank[from], spot = b?.map[id]; if (!spot || !this.ctx || this.ctx.state !== 'running' || document.hidden) return null;
+    const c = this.ctx, n = c.createBufferSource(), a = c.createGain(); n.buffer = b.buf; n.playbackRate.value = rate; a.gain.value = g; n.connect(a);
+    if (pan && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = clamp(pan, -1, 1); a.connect(p); p.connect(to); } else a.connect(to);
+    n.start(c.currentTime + at, spot[0] + b.off, spot[1]); return n;
+  },
+  fx(id, o) { return this.on && this.play(id, o); },
+  tone(f, at, dur, { type = 'sine', g = .2, to, lp } = {}) {
+    if (!this.ok()) return; const c = this.ctx, t = c.currentTime + at, o = c.createOscillator(), a = c.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
+    a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(g, t + .006); a.gain.exponentialRampToValueAtTime(.0008, t + dur); let n = o; if (lp) { const q = c.createBiquadFilter(); q.type = 'lowpass'; q.frequency.value = lp; o.connect(q); n = q; } n.connect(a); a.connect(this.out); o.start(t); o.stop(t + dur + .05);
+  },
+  hiss(at, dur, { f = 2000, to, q = 1, g = .2, type = 'bandpass', swell = 0 } = {}) {
+    if (!this.ok()) return; const c = this.ctx, t = c.currentTime + at, n = c.createBufferSource(), b = c.createBiquadFilter(), a = c.createGain(); n.buffer = this.buf; b.type = type; b.Q.value = q; b.frequency.setValueAtTime(f, t); if (to) b.frequency.exponentialRampToValueAtTime(to, t + dur);
+    a.gain.setValueAtTime(swell ? .0008 : g, t); if (swell) a.gain.exponentialRampToValueAtTime(g, t + swell); a.gain.exponentialRampToValueAtTime(.0008, t + dur); n.connect(b); b.connect(a); a.connect(this.out); n.start(t, Math.random()); n.stop(t + dur + .02);
+  },
+  /* Jokainen kuulan törmäys kuuluu: kovimmat osumat soivat omina kolahduksinaan siitä suunnasta, missä pallo on. */
+  knocks(hits, dt) {
+    this.budget = Math.min(4, this.budget + dt * 26); if (!hits.length || !this.on) return;
+    hits.sort((a, b) => b[0] - a[0]);
+    for (const [v, x, wall] of hits.slice(0, 3)) {
+      if (this.budget < 1) break; this.budget--; const g = clamp((v - 1) / 7, .05, 1) ** 1.2;
+      if (this.bank.aanet) { this.fx('osuma' + any(10), { g: g * .75, rate: .86 + Math.random() * .34, pan: x * .8 }); if (wall && v > 3.4) this.fx('hakki' + any(4), { g: g * .28, rate: .95 + Math.random() * .3, pan: x * .8 }); }
+      else this.hiss(0, .024, { f: 1700 + Math.random() * 2700, q: 3, g: .4 + g });
+    }
+  },
+  spin(v) {                             // kymmenien pallojen yhteinen kolina, voimistuu pyörimisen mukana
+    const b = this.bank.aanet; if (!this.ctx || !b) return;
+    if (!this.bed) { const c = this.ctx, n = c.createBufferSource(), [s, l] = b.map.kolina; n.buffer = b.buf; n.loop = true; n.loopStart = s + b.off; n.loopEnd = s + l + b.off; this.bed = c.createGain(); this.bed.gain.value = 0; n.connect(this.bed); this.bed.connect(this.out); n.start(0, n.loopStart); this.bedNode = n; }
+    const t = this.ctx.currentTime; this.bed.gain.setTargetAtTime(this.on && !document.hidden ? v * .62 : 0, t, .09); this.bedNode.playbackRate.setTargetAtTime(.86 + v * .2, t, .15);
+  },
+  zap() { this.fx('kipina', { g: .16, rate: 1 + Math.random() * .7, pan: Math.random() * 1.6 - .8 }) || this.hiss(0, .07, { f: 4200, q: .6, g: .3, type: 'highpass' }); },
+  tube() { this.fx('putki', { g: .9, pan: -.5 }) || this.hiss(0, .95, { f: 320, to: 3000, q: 1.6, g: .75, swell: .6 }); },
+  pop() { this.fx('ulos', { g: .8, pan: -.25 }) || this.tone(230, 0, .14, { to: 820, g: .42 }); this.hiss(0, .7, { f: 900, to: 5200, q: .8, g: .22, swell: .55 }); },
+  reveal() { if (this.fx('paljastus', { g: .95 })) return; this.tone(170, 0, .6, { to: 40, g: .62 }); [1046.5, 1318.5, 1568, 2093].forEach((f, i) => this.tone(f, i * .05, 1.5, { type: 'triangle', g: .17 })); },
+  mine() { if (this.fx('oma', { g: .8 })) return; this.tone(1318.5, 0, .5, { type: 'triangle', g: .16 }); this.tone(1975.5, .11, .8, { type: 'triangle', g: .16 }); },
+  tick(last) { this.fx('tikki', { g: .9, rate: last ? 1.25 : 1 }); if (last || !this.bank.aanet) this.tone(last ? 1320 : 880, 0, last ? .5 : .12, { type: 'triangle', g: .22 }); },
+  heart() { this.tone(62, 0, .16, { to: 44, g: .42 }); this.tone(58, .2, .18, { to: 40, g: .3 }); },
+  boom(v, x = 0) { if (this.fx('pamaus' + any(3), { g: .35 + .5 * v, rate: .85 + Math.random() * .3, pan: x * .8 })) return; this.tone(95, 0, .5, { to: 34, g: .5 * v }); this.hiss(0, .6, { f: 900, to: 160, q: .4, g: .5 * v, type: 'lowpass' }); },
+  win(mine) {
+    if (this.fx('yleiso', { g: mine ? 1 : .85 })) { this.fx('yleiso', { g: mine ? .8 : .55, rate: .94, at: 2.7 }); if (mine) this.fx('yleiso', { g: .6, rate: 1.05, at: 5.6 }); this.fx('paljastus', { g: .8 }); return; }
+    [[392, 0, .16], [523.3, .13, .16], [659.3, .26, .16], [784, .39, .3], [659.3, .66, .14], [784, .79, 1.3]].forEach(([f, t, d]) => { for (const [m, g] of [[1, .13], [1.005, .1], [.5, .08]]) this.tone(f * m, t, d + .25, { type: 'sawtooth', g, lp: 2600 }); }); this.reveal();
+  },
+  canSpeak() { return !!(window.AudioContext || window.webkitAudioContext); },
+  quiet() { try { this.talk?.stop(); } catch { /* ehti jo loppua */ } this.talk = null; if ('speechSynthesis' in window) speechSynthesis.cancel(); },
+  /* Kuuluttaja: oma tallenne, muut äänet vaimenevat puheen alle. Varalla puhelimen oma suomenkielinen ääni. */
+  say(id, text, at = 0) {
+    if (!this.voice || document.hidden) return; this.quiet();
+    const spot = this.bank.kuuluttaja?.map[id];
+    if (spot && this.ctx?.state === 'running') {
+      this.talk = this.play(id, { from: 'kuuluttaja', g: 1.25, at, to: this.end }); const t = this.ctx.currentTime + at, d = this.out.gain;
+      d.cancelScheduledValues(t); d.setTargetAtTime(.42, Math.max(0, t - .08), .06); d.setTargetAtTime(1, t + spot[1], .25); return;
+    }
+    if (!('speechSynthesis' in window)) return; const u = new SpeechSynthesisUtterance(text); u.lang = 'fi-FI'; u.rate = .95; try { const v = speechSynthesis.getVoices().find(v => /^fi/i.test(v.lang)); if (v) u.voice = v; } catch { /* oletusääni */ }
+    setTimeout(() => speechSynthesis.speak(u), at * 1000);
+  },
+};
+const SPOKEN = { B: 'Bee', I: 'Ii', N: 'Än', G: 'Gee', O: 'Oo' };
+
+/* Näyttö ei saa sammua kesken arvonnan. */
+let awake = null;
+async function keepAwake() {
+  if (awake) return; awake = true;
+  try { const lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { awake = null; }); return; } catch { /* seuraava keino */ }
+  try {
+    const c = document.createElement('canvas'); c.width = c.height = 16; const g = c.getContext('2d'), v = document.createElement('video');
+    v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.srcObject = c.captureStream(2); v.style.cssText = 'position:fixed;right:0;bottom:0;width:2px;height:2px;opacity:.02;pointer-events:none'; v.setAttribute('aria-hidden', 'true');
+    let on = 0; setInterval(() => { g.fillStyle = (on ^= 1) ? '#101040' : '#111142'; g.fillRect(0, 0, 16, 16); }, 500); document.body.append(v); await v.play();
+  } catch { /* näyttö voi himmetä puhelimen omien asetusten mukaan */ }
+}
+
+/* =====================================================================
+   QR-KOODI: lean-qr 2.7.4, piirretään puhelimessa itsessään
+   https://github.com/davidje13/lean-qr
+
+   MIT License
+
+   Copyright (c) 2021-2025 David Evans
+
+   Permission is hereby granted, free of charge, to any person obtaining a copy
+   of this software and associated documentation files (the "Software"), to deal
+   in the Software without restriction, including without limitation the rights
+   to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+   copies of the Software, and to permit persons to whom the Software is
+   furnished to do so, subject to the following conditions:
+
+   The above copyright notice and this permission notice shall be included in all
+   copies or substantial portions of the Software.
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+   SOFTWARE.
+   ===================================================================== */
+const LeanQR = (() => { const t=[.2,3/8,5/9,2/3],o=(o,e)=>r=>{const n=4*o+r-4,s="*-04-39?2$%%$%%'$%''%'''%')(%'))%(++'(++'(+.'+-.',/3',33)-/5)-43).36)058*18<+37<+4:<,4:E,5<A-7>C/8@F/:EH/<EK0=FM1?IP2@KS3BNV4DPY5FS\\6HV_6IXb7K[e8N^i9Pam;Rdp<Tgt".charCodeAt(n)-35,f=n>8?s:1,c=e/f|0,i=e%f,l=f-i,a=n>8?c*t[r]+(o>5)&-2:s,_=c-a;return{t:l*_+i*_+i,o:[[l,_],[i,_+1]],i:a}},e={min:0,L:0,M:1,Q:2,H:3,max:3},r=t=>new Uint8Array(t),n=t=>{const o=new Error(`lean-qr error ${t}`);throw o.code=t,o},s=t=>"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:".indexOf(t),f=t=>t.charCodeAt(0),c=(...t)=>(o,e)=>t.forEach(t=>t(o,e)),i=t=>o=>{o.eci!==t&&(o.push(7,4),t<128?o.push(t,8):t<16384?o.push(32768|t,16):o.push(12582912|t,24),o.eci=t)},l=t=>(o,e)=>{o.push(4,4),o.push(t.length,8+8*(e>9)),t.forEach(t=>o.push(t,8))},a=(t,o,e,r,n=(t,o)=>e(t.length,o),s=(r?o=>c(i(r),t(o)):t))=>(s.test=o,s.l=e,s.est=n,s.eci=r&&[r],s),_=a(t=>(o,e)=>{o.push(1,4),o.push(t.length,10+2*(e>26)+2*(e>9));let r=0;for(;r<t.length-2;r+=3)o.push(+t.slice(r,r+3),10);r<t.length-1?o.push(+t.slice(r),7):r<t.length&&o.push(+t[r],4)},t=>/[0-9]/.test(t),(t,o)=>14+2*(o>26)+2*(o>9)+10*t/3),u=a(t=>(o,e)=>{o.push(2,4),o.push(t.length,9+2*(e>26)+2*(e>9));let r=0;for(;r<t.length-1;r+=2)o.push(45*s(t[r])+s(t[r+1]),11);r<t.length&&o.push(s(t[r]),6)},t=>s(t)>=0,(t,o)=>13+2*(o>26)+2*(o>9)+5.5*t),d=a(t=>l([...t].map(f)),t=>f(t)<128,(t,o)=>12+8*(o>9)+8*t);d._=!0,d.u=!0;const p=a(d,t=>f(t)<256,d.l,3);p._=!0;const m=new TextEncoder,h=a(t=>l(m.encode(t)),()=>1,0,26,(t,o)=>12+8*(o>9)+8*m.encode(t).length);h._=!0;let w=()=>{const t=new Map,o=new TextDecoder("sjis"),e=r(2);for(let r=0;r<7973;++r)e[0]=r/192+129+64*(r>5951),e[1]=r%192+64,t.set(o.decode(e),r);return t.delete("\ufffd"),w=()=>t,t};const y=a(t=>(o,e)=>{o.push(8,4),o.push(t.length,8+2*(e>26)+2*(e>9));for(const e of t)o.push(w().get(e),13)},t=>w().has(t),(t,o)=>12+2*(o>26)+2*(o>9)+13*t);y._=!0;const g=[_,u,d,p,y,h],b={auto:(t,{modes:o=g}={})=>(e,r)=>{const s=o.map((o,e)=>{const n=new Map,s=(t,o)=>(n.has(t)||n.set(t,o(t,r)),n.get(t));return{m:o,h:1<<e,C:o.est("",r),S:o.l?(t,e)=>s(e-t,o.l):(e,r)=>s(t.slice(e,r),o.est)}});let f=[{v:0}],c=0,i=0,l=-1;for(const o of[...t,""]){let t=0;if(o)for(const e of s)e.m.test(o)&&(t|=e.h);if(!o||t!==l){if(-1!==l){const t=new Set(f.map(t=>t.D)),o=[];for(const{m:e,C:r,S:n,h:a}of s)if(l&a){const s=n(c,i);for(const l of e.eci??t)if(!e.u||!l){let t;for(const o of f)if(o.D===l||e.eci){const f=o.m===e&&o.D===l,a=f?o.V:o,_=e._&&f?o.v+s-r:a.v+12*(a.D!==l)+(f?n(f?o.$:c,i):s);(!t||_<t.v)&&(t={$:f?o.$:c,V:a,m:e,D:l,A:i,v:_})}t&&o.push(t)}}f=o}l=t,c=i}i+=o.length}f.length||n(5);const a=[];for(let o=f.reduce((t,o)=>o.v<t.v?o:t);o.m;o=o.V)a.push(o.m(t.slice(o.$,o.A)));a.reverse().forEach(t=>t(e,r))},multi:c,eci:i,bytes:l,numeric:_,alphaNumeric:u,ascii:d,iso8859_1:p,shift_jis:y,utf8:h},C=()=>({F:r(2956),I:0,push(t,o){for(let e=o,r=8-(7&this.I);e>0;e-=r,r=8)this.F[this.I>>3]|=t<<r>>e,this.I+=e<r?e:r}}),x=(t,o=t*t,e=r(o))=>({size:t,K:e,get:(o,r)=>o>=0&&o<t&&!!(1&e[r*t+o]),toString({on:o="##",off:e="  ",lf:r="\n",pad:n=4,padX:s=n,padY:f=n}={}){let c="";for(let n=-f;n<t+f;++n){for(let r=-s;r<t+s;++r)c+=this.get(r,n)?o:e;c+=r}return c},toImageData(o,{on:e=[0,0,0],off:r=[0,0,0,0],pad:n=4,padX:s=n,padY:f=n}={}){const c=t+2*s,i=t+2*f,l=o.createImageData(c,i),a=new Uint32Array(l.data.buffer);l.data.set([...e,255]);const _=a[0];l.data.set([...r,255]);const u=a[0];for(let t=0;t<i;++t)for(let o=0;o<c;++o)a[t*c+o]=this.get(o-s,t-f)?_:u;return l},toCanvas(t,o){const e=t.getContext("2d"),r=this.toImageData(e,o);t.width=r.width,t.height=r.height,e.putImageData(r,0,0)},toDataURL({type:t="image/png",scale:o=1,...e}={}){const r=document.createElement("canvas"),n=r.getContext("2d"),s=this.toImageData(n,e);return r.width=s.width*o,r.height=s.height*o,n.putImageData(s,0,0),n.imageSmoothingEnabled=!1,n.globalCompositeOperation="copy",n.drawImage(r,0,0,s.width,s.height,0,0,r.width,r.height),r.toDataURL(t,1)}}),z=[(t,o)=>1&(t^o),(t,o)=>1&o,t=>t%3,(t,o)=>(t+o)%3,(t,o)=>1&(t/3^o>>1),(t,o)=>(t&o&1)+t*o%3,(t,o)=>(t&o)+t*o%3&1,(t,o)=>(t^o)+t*o%3&1],E=r(511);for(let t=0,o=1;t<255;o=2*o^285*(o>127))E[E[o+255]=t++]=o;const M=t=>E[t%255],S=t=>E[t+255],v=(t,o)=>{const e=r(t.length+o.length-1);for(let r=0;r<t.length;++r)for(let n=0;n<o.length;++n)e[r+n]^=M(t[r]+o[n]);return e.map(S)},D=(t,o)=>{const e=r(t.length+o.length-1);e.set(t,0);for(let r=0;r<t.length;++r)if(e[r]){const t=S(e[r]);for(let n=0;n<o.length;++n)e[r+n]^=M(o[n]+t)}return e.slice(t.length)},L=[[0],[0,0]];for(let t=1;t<30;++t)L.push(v(L[t],[0,t]));const V=(t,o)=>{const e=[[],[]];let n=0,s=0;for(const[r,f]of o.o)for(let c=0;c<r;++c,n+=f){const r=t.slice(n,n+f);e[0].push(r),e[1].push(D(r,L[o.i])),s+=f+o.i}const f=r(s);s=0;for(const t of e)for(let o=0,e=-1;e<s;++o){e=s;for(const e of t)o<e.length&&(f[s++]=e[o])}return f},$=(t,o,e)=>{let r=t<<=e;for(let t=134217728;t>>=1;)r&t&&(r^=o*(t>>e));return r|t},A=({size:t,K:o},e)=>{const r=(e,r,n,s)=>{for(;n-- >0;e+=t)o.fill(s,e,e+r)},n=(o,e,n)=>{for(let s=0;s++<3;n-=2)r(e*t+o-(n>>1)*(t+1),n,n,2|s)},s=2*((t-13)/(1+(e/7|0))/2+.75|0);if(e>1)for(let o=t-7;o>8;o-=s){for(let t=o;t>8;t-=s)n(o,t,5);o<t-7&&n(o,6,5)}if(e>6)for(let r=$(e,7973,12),n=1;n<7;++n)for(let e=12;e-- >9;r>>=1)o[n*t-e]=2|1&r;r(7,2,9,2),r(t-8,8,9,2);for(let e=0;e<t;++e)o[6*t+e]=3^1&e;n(3,3,7),n(t-4,3,7);for(let e=0;e<t;++e)for(let r=e;r<t;++r)o[r*t+e]=o[e*t+r];o[(t-8)*t+8]=3},F=({size:t,K:o})=>{const e=[];for(let r=t-2,n=t,s=-1;r>=0;r-=2){for(5===r&&(r=4);n+=s,-1!==n&&n!==t;){const s=n*t+r;o[s+1]||e.push(s+1),o[s]||e.push(s)}s*=-1}return e},H=({K:t},o,e)=>o.forEach((o,r)=>t[o]=e[r>>3]>>(7&~r)&1),I=({size:t,K:o},e,r,n)=>{for(let r=0;r<t;++r)for(let n=0;n<t;++n){const s=r*t+n;o[s]^=!(e(n,r)||2&o[s])}let s=21522^$((1^n)<<3|r,1335,10);for(let e=0;e++<8;s>>=1)o[(e-(e<7))*t+8]=1&s,o[9*t-e]=1&s;for(let e=8;--e,s;s>>=1)o[8*t+e-(e<7)]=1&s,o[(t-e)*t+8]=1&s},K=({size:t,K:o},e=0,r=0)=>{for(let n=0;n<t;++n){for(let s=0;s<2;++s)for(let f,c=0,i=0,l=2;c<t;++c){const a=1&o[s?n*t+c:c*t+n];r+=a,i=(i>>1|2098176)&(3047517^a-1),2049&i&&(e+=40),a^l&&(f=0),l=a,e+=5===++f?3:f>5}if(n)for(let r=t+n,s=5*o[n-1]^o[n];r<t*t;r+=t){const t=5*o[r-1]^o[r];e+=3*!(1&(s|t)|4&(s^t)),s=t}}return e+10*(10*Math.abs(r/(t*t)-1)|0)},N=[],P=(t=n(1),{minCorrectionLevel:e=0,maxCorrectionLevel:r=3,minVersion:s=1,maxVersion:f=40,mask:c,trailer:i=60433,...l}={})=>{r<e&&n(3),f<s&&n(2),"string"==typeof t&&(t=b.auto(t,l));for(let n=s,l=0;n<=f;++n){let s=N[n];s||(N[n]=s=x(4*n+17),A(s,n),s.p=F(s));const f=o(n,s.p.length>>3);if(8*f(e).t<l)continue;const a=C();t(a,n),l=a.I;for(let t=r;t>=e;--t){const o=f(t);if(8*o.t<l)continue;for(a.I=l+11&-8;a.I<8*o.t;)a.push(i,16);const e=x(s.size,s.K);return H(e,s.p,V(a.F,o)),(z[c]?[z[c]]:z).map((o,r)=>{const n=x(e.size,e.K);return I(n,o,c??r,t),n.s=z[c]?0:K(n),n}).reduce((t,o)=>o.s<t.s?o:t)}}n(4)};P.with=(...t)=>(o,e)=>P(o,{modes:[...g,...t],...e});return { generate: P, mode: b }; })();
+
+// Linkissä on vain ASCII-merkkejä: tavallinen tavukoodi ilman merkistötunnistetta (ECI) avautuu vanhoillakin lukijoilla.
+// Kirjasto valitsee pienimmän koodin ja siihen vahvimman virheenkorjauksen: isot ruudut lukee kauempaakin.
+function qrOf(link) {
+  const q = LeanQR.generate(LeanQR.mode.ascii(link)), n = q.size; let d = '';
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.get(x, y)) { let w = 1; while (q.get(x + w, y)) w++; d += `M${x} ${y}h${w}v1h-${w}z`; x += w; }
+  const s = svg(d, `-4 -4 ${n + 8} ${n + 8}`); s.setAttribute('shape-rendering', 'crispEdges'); s.setAttribute('role', 'img'); s.setAttribute('aria-label', 'QR-koodi peliin'); return s;
+}
+
+/* ============================================================
+   NÄKYMÄ: pelaajat, kortit, ikkunat ja pääsilmukka
+   ============================================================ */
+const PAGE = 'https://claude.ai/artifact/9yuZicixboNtx1ZSbQD6xz';                        // sivun julkinen osoite; tyhjänä käytetään selaimen osoitetta
+const $ = s => document.querySelector(s);
+function el(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  for (const k in props || {}) { const v = props[k]; if (v == null || v === false) continue; if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v === true ? '' : v); }
+  e.append(...kids.flat().filter(x => x != null && x !== false).map(x => x instanceof Node ? x : String(x)));
+  return e;
+}
+const put = (box, ...kids) => { (typeof box === 'string' ? $(box) : box).replaceChildren(...kids.flat().filter(Boolean)); };
+const text = (s, t) => { const e = $(s); if (e.textContent !== t) e.textContent = t; };
+function svg(d, box = '0 0 24 24') { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', box); for (const p of [].concat(d)) { const e = document.createElementNS(s.namespaceURI, 'path'); e.setAttribute('d', p); s.append(e); } return s; }
+
+const mem = {};
+const store = {
+  all() { try { return JSON.parse(localStorage.getItem('bingo') || '{}'); } catch { return mem; } },
+  set(o) { const next = { ...this.all(), ...o }; Object.assign(mem, next); try { localStorage.setItem('bingo', JSON.stringify(next)); } catch { /* yksityinen selaus */ } },
+};
+
+/* S.me: pelaajan numero, -1 = katselija, null = ei vielä valittu */
+const S = { g: null, p: null, me: null, view: 'draw', key: '', demo: false, sec: '' };
+const wide = matchMedia('(min-width:900px),(min-width:620px) and (max-height:520px)');
+let machine = null, idle = null, prevS = null, shareState = null, owner = false;
+
+const GOAL = { 1: ['1. rivi', '1. rivi valmis!'], 2: ['2 riviä', '2 riviä valmiina!'], 3: ['3 riviä', '3 riviä valmiina!'], 9: ['koko kortti', 'Koko kortti täynnä!'] };
+const and = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' ja ' + a[a.length - 1];
+const nameOf = i => i === S.me ? 'Sinä' : S.g.names[i];
+const people = (list, small) => { const mine = list.includes(S.me), rest = list.filter(i => i !== S.me).map(i => S.g.names[i]); return and(mine ? [small ? 'sinä' : 'Sinä', ...rest] : rest); };
+const mmss = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return s >= 3600 ? `${s / 3600 | 0} t ${(s % 3600) / 60 | 0} min` : `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`; };
+const hhmm = t => { const d = new Date(t); return `${d.getHours()}.${String(d.getMinutes()).padStart(2, '0')}`; };
+const when = t => { const d = new Date(t), today = d.toDateString() === new Date(now()).toDateString(); return `${today ? '' : `${['su', 'ma', 'ti', 'ke', 'to', 'pe', 'la'][d.getDay()]} ${d.getDate()}.${d.getMonth() + 1}. `}klo ${hhmm(t)}`; };
+const hue = i => Math.round(212 + i * 137.5) % 360;
+function avatar(i, names = S.g.names) {
+  const chars = [...names[i]], same = names.some((n, j) => j !== i && [...n][0]?.toLowerCase() === chars[0]?.toLowerCase());
+  return el('span', { class: 'av', style: `--h:${hue(i)}`, 'aria-hidden': 'true' }, ((chars[0] || '?').toUpperCase() + (same ? chars[1] || '' : '')));
+}
+
+/* ---------- tilanne pelaajittain ---------- */
+function standing(s) {
+  const goals = MODES[S.g.mode], t = now(), done = s.round.wins.filter(w => t >= w.to).length;
+  const goal = goals[Math.min(done, goals.length - 1)], masks = s.shown ? s.round.balls[s.shown - 1].masks : S.g.names.map(() => FREE);
+  return { goal, masks, left: masks.map(m => missing(m, goal)) };
+}
+
+/* ---------- kortti ja numerotaulu ---------- */
+function cardOf(card, mask, { fresh, need = [], lines = 0 } = {}) {
+  const said = m => card.filter((n, i) => n && !!(mask >> i & 1) === m).join(', ') || 'ei yhtään';
+  const box = el('div', { class: 'card', role: 'img', 'aria-label': `Bingokortti. Merkitty: ${said(true)}. Merkitsemättä: ${said(false)}.` });
+  for (let c = 0; c < 5; c++) box.append(el('h3', { style: `--c:${COLORS[c]}` }, LETTERS[c]));
+  card.forEach((n, i) => {
+    const on = mask >> i & 1, line = lines >> i & 1;
+    const cls = ['cell', on && 'on', n && n === fresh && 'new', !on && need.includes(n) && 'need', (line || !n) && 'gold0'].filter(Boolean).join(' ');
+    box.append(el('div', { class: cls, style: line || !n ? null : `--c:${COLORS[i % 5]}` }, n ? el('span', null, n) : svg('M12 2l3 6.6 7 .8-5.2 4.8 1.4 7L12 17.7 5.8 21.200l1.400-7L2 9.400l7-.8z')));
+  });
+  return box;
+}
+function boardOf(balls) {
+  const drawn = new Set(balls.map(b => b.n)), last = balls.length ? balls[balls.length - 1].n : 0, box = el('div', { class: 'board' });
+  for (let c = 0; c < 5; c++) { box.append(el('h3', { style: `--c:${COLORS[c]}` }, LETTERS[c])); for (let r = 1; r <= 15; r++) { const n = c * 15 + r; box.append(el('span', { class: (drawn.has(n) ? 'on' : '') + (n === last ? ' last' : ''), style: `--c:${COLORS[c]}` }, n)); } }
+  return box;
+}
+const ballOf = (n, cls = '') => el('li', { class: 'ball ' + cls, style: `--c:${COLORS[col(n)]}` }, label(n));
+
+/* ---------- piirto, kun jokin muuttuu ---------- */
+function render(s) {
+  const g = S.g, many = g.names.length, st = standing(s), live = s.phase === 'draw' || s.phase === 'win', shownNow = live && s.tau >= REVEAL;
+  document.body.dataset.view = wide.matches ? 'draw' : S.view; document.body.dataset.phase = s.phase;
+  text('#title', g.title + ' ' + EMOJI[g.emoji]);
+  text('#round', S.demo ? 'Esittelypeli, keksityt pelaajat' : g.rounds > 1 ? `Bingo Live • Kierros ${s.r + 1}/${g.rounds}` : 'Bingo Live');
+  text('#live', s.phase === 'lobby' ? 'Alkaa pian' : s.phase === 'over' ? 'Päättyi' : 'LIVE' + (many ? ` • ${many} ${many === 1 ? 'pelaaja' : 'pelaajaa'}` : ''));
+  $('#live').classList.toggle('wait', s.phase === 'lobby' || s.phase === 'over');
+  renderPlayers(s, st);
+
+  // numero ja sen osumat
+  const ball = s.ball, over = $('#over'), num = $('#num');
+  const showing = s.phase === 'lobby' ? 'lobby' : shownNow ? 'n' + ball.n : 'spin';
+  if (num.dataset.is !== showing) {
+    num.dataset.is = showing; $('#pop').className = '';
+    if (shownNow) { void $('#pop').offsetWidth; $('#pop').className = 'pop'; }
+  }
+  if (s.phase === 'lobby') { over.textContent = `Arvonta alkaa ${when(S.p.start)}`; text('#hits', many ? (S.me >= 0 && S.me !== null ? 'Korttisi on valmiina' : 'Kortit on jaettu') : 'Pallot ovat kuulassa'); }
+  else if (shownNow) {
+    over.textContent = 'Uusi numero'; setNum(letter(ball.n) + '–' + ball.n);
+    const hit = ball.hit, mine = hit.includes(S.me), rest = hit.length - (mine ? 1 : 0);
+    text('#hits', !many ? '' : mine ? (rest ? `Osui sinulle ja ${rest} muulle!` : 'Osui vain sinulle!') : !hit.length ? 'Ei osumia tällä kertaa' : hit.length <= 3 ? 'Osui: ' + people(hit) : `Osui ${hit.length} pelaajalle`);
+  } else if (live) { over.textContent = `Pallo ${s.k + 1}`; setNum('Arvotaan…'); text('#hits', many ? `Tavoitteena ${GOAL[st.goal][0]}` : ''); }
+
+  // viimeisimmät pallot: edellinen lentää paikalleen vasta uuden arvonnan alussa
+  const past = s.round.balls.slice(0, live ? s.k : s.shown).reverse(), flying = live && s.k > 0 && s.tau < 500 && machine;
+  put('#rack', past.slice(0, wide.matches ? 7 : 5).map((b, i) => ballOf(b.n, i === 0 && flying ? 'none' : '')));
+  if (!past.length) put('#rack', el('li', { class: 'hint', style: 'align-self:center' }, 'Arvotut pallot tulevat tähän'));
+
+  renderTicker(s, st); renderFeed(s); renderCard(s, st, shownNow ? ball.n : 0); renderToggle(s, st); renderResults(s); renderParty(s);
+  if (!machine) { const h = $('#hero'), n = ball ? ball.n : 0; h.dataset.n = shownNow ? label(n) : '?'; h.style.setProperty('--c', shownNow ? COLORS[col(n)] : '#7b5cff'); h.classList.toggle('spin', live && !shownNow); }
+  S.moveUntil = performance.now() + 700;
+}
+function setNum(t) { const n = $('#num'); if (n.textContent !== t) { n.textContent = t; n.dataset.t = t; n.classList.toggle('txt', t.length > 5); } }
+
+function renderPlayers(s, st) {
+  const box = $('#players'), many = S.g.names.length; box.hidden = !many; if (!many) return;
+  const live = s.phase === 'draw' || s.phase === 'win', order = range(many).sort((a, b) => (b === S.me) - (a === S.me) || (live ? st.left[a] - st.left[b] : 0) || a - b);
+  const old = new Map([...box.children].map(e => [e.dataset.i, e.offsetLeft]));
+  if (box.children.length !== many || box.dataset.g !== S.g.code + S.me) {
+    box.dataset.g = S.g.code + S.me;
+    put(box, order.map(i => el('button', { class: 'pl' + (i === S.me ? ' me' : ''), 'data-i': i, onclick: () => peek(i) }, avatar(i), el('em'), el('span', null, nameOf(i)))));
+  }
+  const wins = winCount(s);
+  for (const i of order) {
+    const e = box.querySelector(`[data-i="${i}"]`), left = st.left[i], won = live && left === 0, tag = e.querySelector('em');
+    tag.textContent = won ? 'BINGO!' : live ? (left === 1 ? 'Enää 1!' : left + ' jäljellä') : s.phase === 'lobby' ? 'mukana' : wins[i] === 1 ? '1 voitto' : wins[i] + ' voittoa';
+    e.classList.toggle('near', live && left === 1); e.classList.toggle('off', !live && s.phase !== 'lobby' && !wins[i]); e.classList.toggle('won', won || (!live && s.phase !== 'lobby' && wins[i] > 0));
+  }
+  if ([...box.children].some((e, n) => +e.dataset.i !== order[n])) {
+    order.forEach(i => box.append(box.querySelector(`[data-i="${i}"]`)));
+    if (!calm) for (const e of box.children) { const d = (old.get(e.dataset.i) ?? e.offsetLeft) - e.offsetLeft; if (d) e.animate([{ transform: `translateX(${d}px)` }, { transform: 'none' }], { duration: 480, easing: 'cubic-bezier(.3,1.2,.4,1)' }); }
+  }
+}
+function winCount(s) {
+  const out = S.g.names.map(() => 0), t = now();
+  for (const r of S.p.plan) for (const w of r.wins) if (t >= w.from) w.who.forEach(i => out[i]++);
+  return out;
+}
+function renderTicker(s, st) {
+  const box = $('#ticker'), near = st.left.map((l, i) => l === 1 ? i : -1).filter(i => i >= 0), live = s.phase === 'draw' || s.phase === 'win';
+  let t = '', hot = false;
+  if (live && S.g.names.length) {
+    if (near.includes(S.me)) { const need = neededNumbers(s.round.cards[S.me], st.masks[S.me], st.goal).map(label); t = need.length <= 3 ? `Sinulta puuttuu enää ${need.length > 1 ? need.slice(0, -1).join(', ') + ' tai ' + need[need.length - 1] : need[0]}!` : 'Sinulta puuttuu enää yksi numero!'; hot = true; }
+    else if (near.length) { t = near.length === 1 ? `${S.g.names[near[0]]} on 1 pallon päässä bingosta!` : near.length <= 3 ? `${people(near)} ovat 1 pallon päässä bingosta!` : `${near.length} pelaajaa on 1 pallon päässä bingosta!`; hot = true; }
+    else if (s.shown) { const min = Math.min(...st.left), who = st.left.flatMap((l, i) => l === min ? [i] : []); t = min ? `Lähimpänä: ${who.length <= 3 ? people(who) : who.length + ' pelaajaa'}, ${min} puuttuu` : ''; }
+  } else if (live) t = `${s.shown}/75 palloa arvottu`;
+  else if (s.phase === 'lobby') t = 'Voit katsoa korttiasi jo nyt';
+  if (s.phase === 'lobby' && !(S.me >= 0 && S.me !== null)) t = '';
+  const bolt = () => svg('M13 2L4 14h6l-1 8 9-12h-6z');
+  put(box, hot && bolt(), t, hot && bolt()); box.classList.toggle('hot', hot);
+}
+function renderFeed(s) {
+  const out = [], names = S.g.names; if (!names.length) { put('#feed'); $('#feed').style.display = 'none'; return; } $('#feed').style.display = '';
+  const add = (i, t) => out.push(el('li', null, avatar(i), el('span', null, t)));
+  for (let k = s.shown - 1; k >= 0 && out.length < 4; k--) {
+    const b = s.round.balls[k], before = k ? s.round.balls[k - 1] : null, t = now();
+    for (const w of s.round.wins) if (w.k === k && t >= w.from) w.who.forEach(i => add(i, `${nameOf(i)}: ${GOAL[w.goal][1]}`));
+    b.hit.forEach(i => { if (b.left[i] === 1 && (!before || before.left[i] > 1 || before.goal !== b.goal)) add(i, `${nameOf(i)}: ${label(b.n)} osui, enää 1 puuttuu!`); else if (names.length <= 6 || i === S.me) add(i, `${nameOf(i)}: ${label(b.n)} osui`); });
+  }
+  if (!out.length) { const i = S.me >= 0 && S.me !== null ? S.me : 0; add(i, s.phase === 'lobby' ? 'Osumat ja voitot näkyvät tässä' : 'Ei osumia vielä'); }
+  put('#feed', out.slice(0, 4));
+}
+function renderCard(s, st, fresh) {
+  const box = $('#mycard'), bar = $('#bar'), play = S.me >= 0 && S.me !== null;
+  const key = [S.g.code, s.r, s.shown, S.me, st.goal, play && st.left[S.me]].join();
+  bar.hidden = !play; if (box.dataset.k === key) return;
+  box.dataset.k = key;
+  if (!play) { put(box, boardOf(s.round.balls.slice(0, s.shown))); return; }
+  const mask = st.masks[S.me], card = s.round.cards[S.me], need = st.left[S.me] === 1 ? neededNumbers(card, mask, st.goal) : [];
+  const lines = LINES.reduce((m, l) => (l & ~mask) === 0 ? m | l : m, 0);
+  put(box, cardOf(card, mask, { fresh, need, lines }));
+  const n = ones(mask); bar.querySelector('i').style.setProperty('--p', n / 25); bar.querySelector('span').textContent = `Koko kortti: ${n}/25`;
+}
+function renderToggle(s, st) {
+  const b = $('#toggle'), play = S.me >= 0 && S.me !== null, back = S.view === 'card', tag = b.querySelector('b');
+  b.querySelector('span').textContent = back ? 'Katso arvontaa' : play ? 'Oma kortti' : 'Numerotaulu';
+  const live = s.phase === 'draw' || s.phase === 'win'; tag.hidden = back || !play || !live;
+  if (!tag.hidden) { const l = st.left[S.me]; tag.textContent = l === 0 ? 'BINGO!' : st.goal === 1 ? `${5 - l}/5` : l === 1 ? '1 puuttuu!' : `${l} jäljellä`; tag.classList.toggle('hot', l <= 1); }
+}
+
+/* ---------- kierroksen tulos ---------- */
+function renderResults(s) {
+  const main = $('#main'); let box = $('#results'); const open = s.phase === 'break' || s.phase === 'over';
+  if (!open) { box?.remove(); return; }
+  if (box && box.dataset.k === s.phase + s.r) return; box?.remove();
+  const over = s.phase === 'over', wins = winCount(s), order = range(S.g.names.length).sort((a, b) => wins[b] - wins[a]).filter(i => wins[i]);
+  box = el('div', { id: 'results', 'data-k': s.phase + s.r },
+    el('h2', null, el('b', { class: 'gold', 'data-t': over ? 'Peli päättyi' : `${s.r + 1}. kierros ohi` }, over ? 'Peli päättyi' : `${s.r + 1}. kierros ohi`)),
+    S.g.names.length ? el('ol', { class: 'score' }, (over && S.g.rounds > 1 ? [] : s.round.wins).map(w => el('li', null, avatar(w.who[0]), el('span', null, people(w.who)), el('b', null, GOAL[w.goal][0]))),
+      (over && S.g.rounds > 1) ? order.map(i => el('li', null, avatar(i), el('span', null, nameOf(i)), el('b', null, wins[i] === 1 ? '1 voitto' : wins[i] + ' voittoa'))) : []) : el('p', null, 'Kaikki 75 palloa on arvottu.'),
+    over ? [el('button', { class: 'big', onclick: () => S.demo ? (leave(), openNew()) : openNew(S.g) }, S.demo ? 'Luo oma peli' : 'Uusi peli samalla porukalla'), el('button', { class: 'neon', onclick: leave }, 'Etusivulle')]
+      : [el('p', null, 'Seuraava kierros alkaa'), el('time', { id: 'breaktime' })]);
+  main.append(box);
+}
+
+/* ---------- BINGO! ---------- */
+function laurel(i) {
+  const leaf = [], NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'); s.setAttribute('viewBox', '-50 -50 100 100');
+  for (const side of [-1, 1]) for (let k = 0; k < 8; k++) for (const out of [0, 1]) {
+    const a = (160 - k * 18.5) * Math.PI / 180, r = out ? 46 : 38.5, e = document.createElementNS(NS, 'ellipse');
+    const x = Math.sin(a) * r * side, y = -Math.cos(a) * r; e.setAttribute('rx', 7.4 - k * .35); e.setAttribute('ry', 3.1); e.setAttribute('fill', out ? '#ffcf4a' : '#f0a020'); e.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${(side * ((160 - k * 18.5) - 90 + (out ? -52 : 40)) + (side < 0 ? 180 : 0)).toFixed(0)})`); leaf.push(e);
+  }
+  s.append(...leaf); return el('div', { class: 'laurel' }, s, avatar(i));
+}
+function renderParty(s) {
+  const box = $('#party'), w = s.win, key = w ? s.r + ':' + w.goal : '';
+  if (box.dataset.k === key) return; box.dataset.k = key; box.classList.toggle('on', !!w);
+  if (!w) { setTimeout(() => { if (!box.dataset.k) put('#show'); }, 400); return; }
+  const mine = w.who.includes(S.me), solo = w.who.length === 1, verb = mine ? (solo ? 'sait' : 'saitte') : solo ? 'sai' : 'saivat';
+  const masks = s.round.balls[w.k].masks, all = mine ? [S.me, ...w.who.filter(i => i !== S.me)] : w.who, shown = all.slice(0, 2);
+  put('#show', el('h2', null, el('b', { class: 'gold', 'data-t': 'BINGO!' }, 'BINGO!')),
+    el('div', { class: solo ? 'crown' : 'crown many' }, el('div', null, all.slice(0, 3).map(laurel)), el('div', { class: 'plate' }, w.who.length > 3 ? (mine ? `Sinä ja ${w.who.length - 1} muuta saitte bingon!` : `${w.who.length} pelaajaa sai bingon!`) : `${people(w.who)} ${verb} bingon!`)),
+    el('div', { class: 'ribbon' }, GOAL[w.goal][1]),
+    el('div', { class: 'pairs' }, shown.map(i => { const m = masks[i], lines = w.goal === 9 ? ALL : LINES.reduce((q, l) => (l & ~m) === 0 ? q | l : q, 0); return el('div', null, solo ? null : nameOf(i), cardOf(s.round.cards[i], m, { lines })); })),
+    el('p', null, w.last ? (s.r + 1 < S.g.rounds ? 'Kierros ratkesi!' : 'Peli ratkesi!') : ['Peli jatkuu, seuraavaksi ', GOAL[MODES[S.g.mode][MODES[S.g.mode].indexOf(w.goal) + 1]][0], '. ', el('b', { id: 'partytime' })]));
+}
+
+/* ---------- sekuntikellot ---------- */
+function clocks(s) {
+  const sec = [s.phase, Math.ceil(s.left / 1000), S.view, s.tau < REVEAL].join(); const ring = $('#ring');
+  if (s.phase === 'draw' && !s.ending) ring.style.setProperty('--p', clamp(1 - s.left / S.g.gap).toFixed(3));
+  if (sec === S.sec) return; S.sec = sec;
+  const next = $('#next'); next.style.visibility = s.phase === 'draw' && !s.ending ? 'visible' : 'hidden';
+  if (s.phase === 'lobby') { setNum(mmss(s.left)); if (s.left < 5500 && s.left > 200) snd.tick(false); }
+  else if (s.phase === 'draw') { text('#nextlabel', s.tau < REVEAL ? 'Numero selviää' : 'Seuraava numero'); text('#count', mmss(s.left)); }
+  const b = $('#breaktime'); if (b) b.textContent = mmss(s.left);
+  const p = $('#partytime'); if (p && s.win) p.textContent = mmss(s.win.to - now());
+}
+
+/* ---------- arvonnan hetket: äänet ja tärinä ---------- */
+function moments(s) {
+  const a = prevS; prevS = s; if (!a || a.g !== S.p) { s.g = S.p; return; } s.g = S.p;
+  const live = s.phase === 'draw' || s.phase === 'win', same = a.r === s.r && a.k === s.k, at = t => live && same && a.tau < t && s.tau >= t && s.tau - a.tau < 1200;
+  if (idle) { if (at(REVEAL)) machine?.boom(); return; }      // etusivun näytös on äänetön
+  if (live && !same && s.tau < 800 && s.r === a.r) snd.tick(true);
+  if (s.r === 0 && a.phase === 'lobby' && s.phase === 'lobby' && a.left > 3400 && s.left <= 3400) snd.say('alku', 'Tervetuloa bingoon! Arvonta alkaa.');
+  if (s.phase !== a.phase && s.phase === 'break') snd.say('kierros', 'Seuraava kierros alkaa pian.', .5);
+  if (s.phase !== a.phase && s.phase === 'over') snd.say('loppu', 'Peli on päättynyt. Kiitos kaikille!', .5);
+  if (at(T_TUBE)) snd.tube();
+  if (at(T_OUT)) snd.pop();
+  if (at(REVEAL)) {
+    const n = s.ball.n; machine?.boom(); snd.reveal(); text('#say', `Uusi numero ${label(n)}`); snd.say(n, `${SPOKEN[letter(n)]}. ${n}.`, .62);
+    const mine = s.ball.hit.includes(S.me); try { navigator.vibrate?.(mine ? [30, 60, 60] : 25); } catch { /* ei tärinää */ }
+    if (mine) { setTimeout(() => snd.mine(), snd.voice ? 380 : 620); fx.paper(26, innerWidth / 2, innerHeight * .46, -Math.PI / 2, 2.6, 420); }
+  }
+  if (s.win && a.win !== s.win) {
+    const mine = s.win.who.includes(S.me); snd.win(mine); snd.say('voitto' + s.win.goal, `Bingo! ${GOAL[s.win.goal][1]}`, .9);
+    const n = mine ? 130 : 70; fx.paper(n, 0, innerHeight * .8, -1.05, .7, 1250); fx.paper(n, innerWidth, innerHeight * .8, -2.09, .7, 1250); fx.next = .15; try { navigator.vibrate?.(mine ? [80, 60, 80, 60, 240] : 60); } catch { /* ei tärinää */ }
+  }
+}
+
+/* ---------- pääsilmukka ---------- */
+let rectCache = null, rectAt = 0, lastT = 0, beat = 0;
+function rects(t) {
+  if (rectCache && t - rectAt < 250 && t > (S.moveUntil || 0)) return rectCache; rectAt = t;
+  const box = e => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; };
+  const st = box(S.p ? $('#stage') : $('#home .stage')), hero = box(S.p ? $('#hero') : $('#home .hero')), slot = S.p && S.view === 'draw' ? $('#rack .ball') : null;
+  if (!S.p || S.view === 'draw' || wide.matches) st.h -= hero.h * .42;
+  return rectCache = { stage: st, hero, slot: slot && box(slot) };
+}
+function loop(t) {
+  requestAnimationFrame(loop);
+  const dt = Math.min(.1, (t - lastT) / 1000 || .016); lastT = t;
+  if (!S.p && (!idle || now() > idle.end - 2000)) idle = plan({ seed: Math.random() * 1e9 | 0, start: Math.round(now()) + 1600, gap: 11000, mode: 0, rounds: 1, names: [], title: '', emoji: 0 });
+  const p = S.p || idle, s = moment(p, now()); let tense = false;
+  if (S.p) {
+    const live = s.phase === 'draw' || s.phase === 'win', done = s.round.wins.filter(w => now() >= w.to).length;
+    const key = [s.phase, s.r, s.k, s.shown, done, s.win?.goal, live && s.tau < 500, S.me, S.view, wide.matches].join();
+    if (key !== S.key) { S.key = key; render(s); S.tense = live && S.g.names.length > 0 && standing(s).left.includes(1); }
+    tense = S.tense && s.phase === 'draw'; clocks(s);
+  }
+  moments(s);
+  if (tense && (beat -= dt) < 0 && s.tau < REVEAL) { snd.heart(); beat = 1; }
+  if (machine) {
+    try {
+      machine.frame(dt, s, s.ball ? s.ball.n : 1, s.k > 0 && s.round.balls[s.k - 1] ? s.round.balls[s.k - 1].n : 0, rects(t), tense);
+      const D = machine.drum; if (S.p) { snd.knocks(D.hits, dt); if (machine.events.length) snd.zap(); } snd.spin(S.p && machine.spin > .2 ? (machine.spin - .2) * 1.25 : 0);
+      D.hits.length = 0; machine.events.length = 0;
+      // hidas laite: tarkkuutta vähennetään, jotta liike pysyy sulavana
+      if (dt > .03 && dt < .1) machine.slow++; else machine.slow = Math.max(0, machine.slow - .5);
+      if (machine.slow > 45 && machine.dpr > 1) { machine.dpr = Math.max(1, machine.dpr * .78); machine.slow = 0; machine.resize(); }
+    } catch (e) { flat(e); }
+  }
+  fx.frame(dt, S.p && s.phase === 'win');
+}
+
+/* ---------- pelin avaaminen ja poistuminen ---------- */
+function openGame(g, { me, demo, quiet } = {}) {
+  const saved = store.all(); S.g = g; S.p = plan(g); S.demo = !!demo; S.view = 'draw'; S.key = ''; S.sec = ''; prevS = null; idle = null; rectCache = null;
+  S.me = me ?? (g.names.length ? saved.me?.[g.code] ?? null : -1); if (S.me >= g.names.length) S.me = null;
+  $('#home').hidden = true; $('#app').hidden = false; $('#mycard').dataset.k = ''; $('#num').dataset.is = ''; put('#players'); $('#results')?.remove(); if (machine) machine.fresh = false;
+  if (!demo && saved.voice === g.code) setVoice(true);                 // kuuluttaja jatkaa samassa puhelimessa, vaikka sivu latautuisi uudelleen
+  if (!demo) { store.set({ code: g.code }); if (location.hash !== '#' + g.code) location.hash = g.code; }
+  if (!quiet && S.me === null && now() < S.p.end) askWho();
+  keepAwake();
+}
+function leave() {
+  if (S.demo) setVoice(false);
+  if (!S.demo) store.set({ code: null });
+  S.g = S.p = null; S.demo = false; prevS = null; rectCache = null; $('#app').hidden = true; $('#home').hidden = false; $('#results')?.remove(); $('#party').className = ''; $('#party').dataset.k = ''; put('#show'); closeAll();
+  if (location.hash) { try { history.replaceState(null, '', location.href.split('#')[0]); } catch { location.hash = ''; } } renderHome();
+}
+function renderHome() {
+  const g = decodeGame(store.all().code || ''), b = $('#resume'), ok = g && plan(g).end > now(); b.hidden = !ok; if (ok) { b.textContent = `Jatka: ${g.title}`; b.onclick = () => openGame(g); } $('#new').className = ok ? 'neon' : 'big';
+}
+function openHash() { const g = decodeGame(location.hash); if (g && g.code !== S.g?.code) openGame(g); return !!g; }
+
+/* ---------- ikkunat ---------- */
+const open = id => { const d = $(id); if (!d.open) d.showModal(); d.querySelector('.body')?.scrollTo(0, 0); };
+const closeAll = () => document.querySelectorAll('dialog[open]').forEach(d => d.close());
+document.querySelectorAll('dialog').forEach(d => { d.querySelector('.x').onclick = () => d.close(); d.addEventListener('click', e => { if (e.target === d) d.close(); }); });
+$('#dlg-who').addEventListener('close', () => { if (S.p && S.me === null) { S.me = -1; } });
+
+function askWho() {
+  text('#w-when', now() < S.p.start ? `${S.g.title} ${EMOJI[S.g.emoji]} alkaa ${when(S.p.start)}. Valitse nimesi, niin saat oman kortin.` : `${S.g.title} ${EMOJI[S.g.emoji]} on käynnissä. Valitse nimesi, niin pääset heti mukaan.`);
+  put('#w-list', S.g.names.map((n, i) => el('button', { onclick: () => pickMe(i) }, avatar(i), el('span', null, n)))); open('#dlg-who');
+}
+function pickMe(i) { S.me = i; if (!S.demo) store.set({ me: Object.fromEntries([...Object.entries(store.all().me || {}).filter(([c]) => c !== S.g.code).slice(-19), [S.g.code, i]]) }); $('#dlg-who').close(); }
+$('#w-look').onclick = () => pickMe(-1);
+
+function peek(i) {
+  const s = moment(S.p, now()), st = standing(s), mask = st.masks[i]; text('#h-peek', i === S.me ? 'Oma korttisi' : S.g.names[i]);
+  put('#p-body', cardOf(s.round.cards[i], mask, { lines: LINES.reduce((m, l) => (l & ~mask) === 0 ? m | l : m, 0), need: st.left[i] === 1 ? neededNumbers(s.round.cards[i], mask, st.goal) : [] }), el('p', { class: 'hint' }, `${ones(mask)}/25 merkitty. ${GOAL[st.goal][0][0].toUpperCase() + GOAL[st.goal][0].slice(1)}: ${st.left[i]} puuttuu.`)); open('#peek');
+}
+function showBoard() { const s = moment(S.p, now()); text('#h-peek', `Arvotut numerot ${s.shown}/75`); put('#p-body', boardOf(s.round.balls.slice(0, s.shown))); closeAll(); open('#peek'); }
+$('#rackbox').onclick = showBoard;
+
+/* ---------- kutsu ---------- */
+const inViewer = !!window.claude || /claude/.test(location.hostname);
+const linkOf = g => (inViewer && PAGE ? PAGE : location.href.split('#')[0]) + '#' + g.code;
+function invite(fresh) {
+  const g = S.g; text('#i-when', now() < S.p.start ? `Arvonta alkaa ${when(S.p.start)}. Myöhässä tulevat pääsevät mukaan kesken pelin.` : 'Peli on käynnissä, mukaan pääsee koska vain.'); $('#i-link').value = linkOf(g); $('#i-go').textContent = fresh ? 'Jatka peliin' : 'Takaisin peliin';
+  text('#i-copy', 'Kopioi kutsuviesti'); put('#i-qr', qrOf(linkOf(g))); gate(); open('#dlg-invite');
+}
+function gate() {
+  // Omistajalle: pääsevätkö kaverit sisään? Jos Claude kertoo jakotilan, näytetään se, muuten muistutus.
+  const box = $('#i-gate'), a = shareState?.access, known = !!a && shareState.action === 'share', ok = known && a === 'public';
+  box.hidden = !known && !owner; box.classList.toggle('ok', ok); $('#i-share').hidden = ok || !known;
+  box.querySelector('span').textContent = ok ? 'Sivu on auki kaikille, joilla on linkki.' : 'Avaa sivu ensin kaikille, joilla on linkki. Muuten kaverit eivät pääse sisään.' + (known ? '' : ' Jakaminen avataan selaimessa osoitteessa claude.ai, ei Claude-sovelluksessa.');
+}
+$('#i-qr').onclick = () => { text('#h-qr', S.g.title); put('#q-big', qrOf(linkOf(S.g))); open('#dlg-qr'); };
+$('#dlg-qr').onclick = () => $('#dlg-qr').close();
+$('#i-copy').onclick = async () => {
+  const g = S.g, msg = `${g.title} ${EMOJI[g.emoji]} ${now() < S.p.start ? 'alkaa ' + when(S.p.start) : 'on käynnissä'}! Avaa linkki puhelimella ja valitse nimesi:\n${linkOf(g)}\n(Jos näet vain etusivun, paina ”Liity kutsulla” ja liitä tämä viesti.)`;
+  try { await navigator.clipboard.writeText(msg); text('#i-copy', 'Kopioitu! Liitä viesti kavereille'); }
+  catch { const i = $('#i-link'); i.focus(); i.select(); i.setSelectionRange(0, 9999); let ok = false; try { ok = document.execCommand('copy'); } catch { /* käsin */ } text('#i-copy', ok ? 'Linkki kopioitu! Liitä se kavereille' : 'Kopioi linkki yltä painamalla sitä pitkään'); }
+};
+$('#i-link').onclick = e => e.target.select();
+$('#i-go').onclick = () => $('#dlg-invite').close();
+$('#dlg-invite').addEventListener('close', () => { if (S.p && S.me === null) askWho(); });
+
+/* ---------- liittyminen ---------- */
+$('#join').onclick = () => { $('#j-code').value = ''; $('#j-err').hidden = true; open('#dlg-join'); $('#j-code').focus(); };
+const tryJoin = () => { const g = decodeGame($('#j-code').value); $('#j-err').hidden = !!g; if (g) { closeAll(); openGame(g); } };
+$('#j-ok').onclick = tryJoin; $('#j-code').onkeydown = e => { if (e.key === 'Enter') tryJoin(); }; $('#j-code').oninput = () => { if (decodeGame($('#j-code').value)) tryJoin(); };
+
+/* ---------- uusi peli ---------- */
+const DAYS = ['Sunnuntai', 'Maanantai', 'Tiistai', 'Keskiviikko', 'Torstai', 'Perjantai', 'Lauantai'];
+function usual() { const d = new Date(), m = d.getMonth() + 1, k = d.getDate(); return m === 12 && k > 22 && k < 27 ? ['Joulubingo', 2] : m === 12 && k === 31 ? ['Uudenvuodenbingo', 3] : [DAYS[d.getDay()] + '-Bingo', 1]; }
+const F = { title: '', emoji: 1, names: [], mode: 2, gap: 11000, rounds: 1, start: 5, time: '' };
+function seg(id, list, key) { put(id, list.map(([v, a, b]) => el('button', { type: 'button', 'aria-pressed': String(F[key] === v), 'aria-label': key === 'emoji' ? 'Kuvake ' + a : null, onclick: () => { F[key] = v; form(); } }, a, b && el('small', null, b)))); }
+function form() {
+  seg('#f-emoji', EMOJI.map((e, i) => [i, e]), 'emoji');
+  seg('#f-mode', [[0, '1 rivi', 'nopea'], [1, '1 rivi +', 'koko kortti'], [2, '1–3 riviä +', 'koko kortti']], 'mode');
+  seg('#f-gap', [[8000, 'Nopea', '8 s'], [11000, 'Normaali', '11 s'], [16000, 'Rauhallinen', '16 s']], 'gap');
+  seg('#f-rounds', ROUNDS.map(n => [n, String(n)]), 'rounds');
+  seg('#f-start', [[1, '1 min', 'päästä'], [5, '5 min', 'päästä'], [15, '15 min', 'päästä'], [0, 'Kello', F.time ? F.time.replace(':', '.') : 'valitse']], 'start'); $('#f-time').hidden = F.start !== 0;
+  put('#f-names', F.names.map((n, i) => el('li', null, avatar(i, F.names), n, el('button', { type: 'button', 'aria-label': 'Poista ' + n, onclick: () => { F.names.splice(i, 1); form(); } }, svg('M6 6l12 12M18 6L6 18')))));
+  clearTimeout(form.t); form.t = setTimeout(() => {
+    const one = range(10).map(i => { const p = plan({ seed: 7 + i, start: 0, gap: F.gap, mode: F.mode, rounds: 1, names: F.names }); return p.end; }).reduce((a, b) => a + b) / 10, min = Math.round((one * F.rounds + BREAK * (F.rounds - 1)) / 60000);
+    text('#f-info', `${F.names.length ? F.names.length + (F.names.length === 1 ? ' pelaaja' : ' pelaajaa') : 'Vain arvonta, omat kortit'} • kesto noin ${min} min`);
+  }, 60);
+  store.set({ draft: { ...F } });
+}
+const clean = s => s.replace(/[\s\u200b-\u200f\u2028-\u202e]+/g, ' ').trim();
+const fail = t => { const e = $('#f-err'); e.hidden = !t; e.textContent = t || ''; };
+function addNames() {
+  const box = $('#f-name'), list = box.value.split(/[,;\n]+/).map(s => [...clean(s)].slice(0, MAX_NAME).join('').trim()).filter(Boolean); fail('');
+  for (const n of list) { if (F.names.some(m => m.toLowerCase() === n.toLowerCase())) fail(`${n} on jo listalla.`); else if (F.names.length >= MAX_PLAYERS) fail(`Mukaan mahtuu ${MAX_PLAYERS} pelaajaa.`); else F.names.push(n); }
+  box.value = ''; form();
+}
+$('#f-add').onclick = () => { addNames(); $('#f-name').focus(); };
+$('#f-name').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addNames(); } };
+$('#f-title').oninput = e => { F.title = e.target.value; store.set({ draft: { ...F } }); };
+$('#f-time').oninput = e => { F.time = e.target.value; form(); };
+$('#form').onsubmit = e => e.preventDefault();
+function openNew(from) {
+  const d = from ? { title: from.title, emoji: from.emoji, names: from.names.slice(), mode: from.mode, gap: from.gap, rounds: from.rounds } : store.all().draft || {}, [t, e] = usual();
+  Object.assign(F, { names: [], emoji: e }, d); if (!F.title || (!from && F.auto && F.title === F.auto)) { F.title = t; F.auto = t; if (!from) F.emoji = e; } if ((F.start === 0 && !F.time) || ![0, 1, 5, 15].includes(F.start)) F.start = 5;
+  $('#f-title').value = F.title; $('#f-time').value = F.time || ''; fail(''); form(); closeAll(); open('#dlg-new');
+}
+$('#new').onclick = () => openNew();
+$('#f-ok').onclick = () => {
+  fail(''); if ($('#f-name').value.trim()) { addNames(); if (!$('#f-err').hidden) return; }
+  let start = now() + F.start * 60000 + 1500;
+  if (F.start === 0) { if (!F.time) return fail('Valitse kellonaika.'); const d = new Date(now()), [h, m] = F.time.split(':').map(Number); d.setHours(h, m, 0, 0); if (d.getTime() < now() + 5000) d.setDate(d.getDate() + 1); start = d.getTime(); }
+  const seed = crypto.getRandomValues(new Uint32Array(1))[0] % 2 ** 30, g = { seed, start: Math.ceil(start / 1000) * 1000, gap: F.gap, mode: F.mode, rounds: F.rounds, emoji: F.emoji, title: [...(clean(F.title) || usual()[0])].slice(0, MAX_TITLE).join(''), names: F.names.slice() };
+  g.code = encodeGame(g); if (snd.canSpeak()) store.set({ voice: g.code }); closeAll(); openGame(g, { quiet: true }); invite(true);
+};
+
+/* ---------- esittely ---------- */
+$('#demo').onclick = () => {
+  const names = ['Sinä', 'Matti', 'Sanna', 'Laura', 'Pekka', 'Ville', 'Elina']; let g, tries = 0;   // etsitään arvonta, jossa bingo tulee nopeasti
+  do g = { seed: Math.random() * 2 ** 30 | 0, start: 0, gap: 8000, mode: 0, rounds: 1, emoji: 1, title: 'Perjantai-Bingo', names }; while (++tries < 3000 && plan(g).plan[0].wins[0].k > 8);
+  g.start = Math.ceil(now() / 1000) * 1000 + 3000; g.code = 'esittely-' + g.seed; setVoice(true); openGame(g, { me: 0, demo: true });
+};
+
+/* ---------- valikko ---------- */
+function setSound(on) { snd.on = on; if (on && snd.ctx) snd.load('aanet'); store.set({ snd: on }); $('#m-snd').setAttribute('aria-checked', on); $('#mute').setAttribute('aria-pressed', !on); $('#mute').setAttribute('aria-label', on ? 'Mykistä äänet' : 'Äänet päälle'); put('#mute', svg(on ? ['M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z', 'M15.500 9a4.200 4.200 0 010 6', 'M18.200 6.500a8 8 0 010 11'] : ['M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z', 'M16 9.500l5 5M21 9.500l-5 5'])); }
+function setVoice(on) { snd.voice = on; $('#m-voice').setAttribute('aria-checked', on); if (!on) snd.quiet(); else if (snd.ctx) return snd.load('kuuluttaja'); }
+$('#mute').onclick = () => { snd.unlock(); const on = !snd.on; setSound(on); if (!on) { snd.had = snd.voice; setVoice(false); } else if (snd.had) setVoice(true); };
+$('#m-snd').onclick = () => setSound(!snd.on);
+$('#m-voice').onclick = async () => { snd.unlock(); await setVoice(!snd.voice); if (!S.demo) store.set({ voice: snd.voice ? S.g.code : null }); snd.say('alku', 'Tervetuloa bingoon!'); };
+$('#menu').onclick = () => { $('#m-voice').hidden = !snd.canSpeak(); $('#m-invite').hidden = $('#m-who').hidden = S.demo; if (!S.g.names.length) $('#m-who').hidden = true; adj(); open('#dlg-menu'); };
+$('#m-invite').onclick = () => { closeAll(); invite(false); };
+$('#m-board').onclick = showBoard;
+$('#m-who').onclick = () => { closeAll(); askWho(); };
+$('#m-leave').onclick = leave;
+const adj = () => text('#m-adj', (clock.adj > 0 ? '+' : clock.adj < 0 ? '−' : '') + String(Math.abs(clock.adj) / 1000).replace('.', ',') + ' s');
+document.querySelectorAll('.sync button').forEach(b => { b.onclick = () => { clock.adj += +b.dataset.ms; prevS = null; adj(); }; });
+$('#toggle').onclick = () => { S.view = S.view === 'draw' ? 'card' : 'draw'; };
+
+/* ---------- käynnistys ---------- */
+const place = () => { (wide.matches ? $('#mine') : $('#draw')).append($('#feed')); S.key = ''; };
+wide.addEventListener('change', place);
+addEventListener('resize', () => { fx.size(); machine?.resize(); rectCache = null; S.moveUntil = performance.now() + 700; });
+addEventListener('pointerdown', () => { snd.unlock(); if (S.p) keepAwake(); }, true);
+addEventListener('hashchange', openHash);
+document.addEventListener('visibilitychange', () => { if (document.hidden) { snd.quiet(); snd.spin(0); } else { prevS = null; if (S.p) keepAwake(); } });
+
+function start(d) {
+  place(); fx.init(); setSound(store.all().snd !== false); setVoice(false); renderHome();
+  const g = decodeGame(location.hash) || decodeGame(d?.code || '');      // päivityksen jälkeen jatkuu sama peli samalla pelaajalla, vaikka selain ei muistaisi mitään
+  if (g) openGame(g, { me: d?.code === g.code ? d.me ?? undefined : undefined });
+  if (g && d?.voice && d.code === g.code) setVoice(true);
+  requestAnimationFrame(loop); syncClock().then(() => { prevS = null; });
+}
+window.claude?.hot?.snapshot?.(() => ({ code: S.demo ? null : S.g?.code ?? null, me: S.me, voice: snd.voice }));
+if (window.claude?.hot?.ready) window.claude.hot.ready(start); else start(window.claude?.hot?.data ?? {});
+
+// Jakaminen Claudessa: sivun omistaja näkee, pääsevätkö kaverit jo sisään.
+if (window.claude?.use) {
+  window.claude.use('ui').then(async ui => {
+    if (!ui) return; const c = await ui.share({ at: $('#i-share'), change(s) { shareState = s; gate(); } }); $('#i-share').onclick = () => c.set({ open: !shareState?.open }).catch(() => {});
+  }).catch(() => {});
+  window.claude.use('user').then(async u => { owner = !!(u && await u.isOwner()); gate(); }).catch(() => {});
+}
+$('#party').onclick = () => $('#party').classList.remove('on');
+
+// 3D ladataan viimeisenä: peli toimii ilmankin.
+function flat(e) { if (e) console.warn('3D ei käytössä:', e); machine = null; $('#gl').classList.remove('on'); document.body.classList.add('no3d'); S.key = ''; }
+function build3D() {
+  try { machine = new Machine($('#gl')); document.body.classList.remove('no3d'); $('#gl').classList.add('on'); S.key = ''; rectCache = null; } catch (e) { flat(e); }
+}
+$('#gl').addEventListener('webglcontextlost', e => { e.preventDefault(); const old = machine; flat(); old?.gl.dispose(); });
+$('#gl').addEventListener('webglcontextrestored', build3D);
+(function load(list) {
+  if (!list.length) return flat();
+  const s = el('script', { src: list[0] }); s.onerror = () => load(list.slice(1));
+  s.onload = async () => {
+    const font = document.fonts.load('900 40px Rubik', 'BINGO 14').catch(() => {});
+    await Promise.race([font, new Promise(ok => setTimeout(ok, 2500))]); build3D(); font.then(() => machine?.paint());
+  };
+  document.head.append(s);
+})(['https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js', 'https://unpkg.com/three@0.160.0/build/three.min.js']);
+
+}
+</script>
+</body>
+</html>
