@@ -2,12 +2,12 @@
    YHTEYS: pelin luojan puhelin on palvelin
    Viestit kulkevat kahta reittiä yhtä aikaa, ja perille riittää toinen:
    1. suoraan puhelimesta toiseen (WebRTC, PeerJS esittelee puhelimet toisilleen)
-   2. ilmaisten julkisten MQTT-välittäjien kautta, kun suora yhteys ei aukea
+   2. avointen välityspalvelinten kautta (Nostr), kun suora yhteys ei aukea
    Viestit salataan avaimella, joka lasketaan huonekoodista. Koodi on vain
    linkissä, joten välittäjät eivät näe nimiä.
    ============================================================ */
-const RELAYS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
-const PEERJS = 'kirjastot/peerjs-1.5.5.min.js';
+const RELAYS = ['wss://relay.primal.net', 'wss://relay.nostr.net', 'wss://relay.snort.social', 'wss://nostr.oxtr.dev', 'wss://nos.lol', 'wss://offchain.pub'];
+const PEERJS = 'kirjastot/peerjs-1.5.5.min.js', SECP = 'kirjastot/secp256k1-3.3.0.min.js';
 const ROOM_AB = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 const utf8 = s => new TextEncoder().encode(s);
@@ -24,55 +24,54 @@ async function secrets(code) {
   return { key: await crypto.subtle.importKey('raw', bits.slice(0, 32), 'AES-GCM', false, ['encrypt', 'decrypt']), topic: [...bits.slice(32, 44)].map(b => b.toString(16).padStart(2, '0')).join('') };
 }
 
-/* ---------- välittäjä: pieni MQTT 3.1.1 -asiakas ---------- */
-const mstr = s => { const b = utf8(s); return [b.length >> 8, b.length & 255, ...b]; };
+/* ---------- välittäjä: avoimet Nostr-palvelimet (NIP-01) ----------
+   Viesti on hetkellinen tapahtuma (kind 20000-29999): palvelin välittää sen
+   heti kuuntelijoille eikä tallenna sitä. */
+const hex = b => [...b].map(x => x.toString(16).padStart(2, '0')).join('');
+const to64 = b => { let s = ''; for (const x of b) s += String.fromCharCode(x); return btoa(s); };
+const from64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const kindOf = t => { let h = 2166136261; for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); return 20000 + (h >>> 0) % 10000; };
+let libs = {};
+const lib = (src, ok) => libs[src] = libs[src] || new Promise((yes, no) => { if (ok()) return yes(); const s = document.createElement('script'); s.src = src; s.onload = yes; s.onerror = () => { delete libs[src]; no(new Error(src)); }; document.head.append(s); });
+let signer = null;
+async function eventOf(topic, data) {       // allekirjoitettu tapahtuma; avain arvotaan joka käynnillä uudestaan
+  if (!signer) { await lib(SECP, () => window.schnorr); const sk = bytes(32); signer = { sk, pk: hex(schnorr.getPublicKey(sk)) }; }
+  const e = { pubkey: signer.pk, created_at: Math.floor(now() / 1000), kind: kindOf(topic), tags: [['x', topic]], content: to64(data) };
+  const id = new Uint8Array(await crypto.subtle.digest('SHA-256', utf8(JSON.stringify([0, e.pubkey, e.created_at, e.kind, e.tags, e.content]))));
+  return JSON.stringify(['EVENT', { ...e, id: hex(id), sig: hex(await schnorr.signAsync(id, signer.sk)) }]);
+}
 class Relay {
-  constructor(url, sub, pub, got, change) { Object.assign(this, { url, sub, pub, got, change, tries: 0, ready: false, dead: false }); this.open(); }
+  constructor(url, topic, got, change) { Object.assign(this, { url, topic, got, change, tries: 0, ready: false, dead: false, asked: 0, heard: 0 }); this.open(); }
   open() {
-    if (this.dead) return; clearTimeout(this.again); this.buf = new Uint8Array(0); this.heard = Date.now();
-    let ws; try { ws = this.ws = new WebSocket(this.url, ['mqtt']); } catch { return this.later(); }
-    ws.binaryType = 'arraybuffer'; const late = setTimeout(() => ws.close(), 9000);
-    ws.onopen = () => this.put(0x10, [...mstr('MQTT'), 4, 2, 0, 45, ...mstr('bl' + rid(14))]);
-    ws.onmessage = e => { if (this.ws === ws) { this.heard = Date.now(); this.feed(new Uint8Array(e.data)); if (this.ready) clearTimeout(late); } };
-    ws.onclose = () => { clearTimeout(late); if (this.ws !== ws) return; clearInterval(this.beat); this.ready = false; this.change(); this.later(); };
+    if (this.dead) return; clearTimeout(this.again); this.asked = 0;
+    let ws; try { ws = this.ws = new WebSocket(this.url); } catch { return this.later(); }
+    const late = setTimeout(() => ws.close(), 9000);
+    ws.onopen = () => { ws.send(JSON.stringify(['REQ', 'bingo', { kinds: [kindOf(this.topic)], '#x': [this.topic], since: Math.floor(now() / 1000) - 60 }])); this.asked = Date.now(); };
+    ws.onmessage = e => {
+      if (this.ws !== ws) return; this.heard = Date.now(); this.asked = 0; let m; try { m = JSON.parse(e.data); } catch { return; }
+      if (m[0] === 'EVENT' && m[2]?.tags?.some?.(t => t[0] === 'x' && t[1] === this.topic)) { try { this.got(from64(m[2].content)); } catch { /* ei meidän viestimme */ } }
+      if (m[0] === 'EOSE' || m[0] === 'EVENT') { clearTimeout(late); if (!this.ready) { this.ready = true; this.tries = 0; this.change(); } }
+      if (m[0] === 'CLOSED') { this.tries = Math.max(this.tries, 4); ws.close(); }       // palvelin ei ota kuuntelijaa, kokeillaan harvakseltaan
+    };
+    ws.onclose = () => { clearTimeout(late); if (this.ws !== ws) return; this.ready = false; this.change(); this.later(); };
   }
-  later() { if (this.dead) return; clearTimeout(this.again); this.again = setTimeout(() => this.open(), Math.min(20000, 1000 * 2 ** this.tries++) * (.7 + Math.random() * .6)); }
-  put(head, body) {
-    const len = []; let n = body.length; do { len.push(n % 128 | (n > 127 ? 128 : 0)); n = n / 128 | 0; } while (n);
-    const out = new Uint8Array(1 + len.length + body.length); out[0] = head; out.set(len, 1); out.set(body, 1 + len.length);
-    try { this.ws.send(out); } catch { /* yhteys ehti katketa, avataan uudelleen */ }
+  later() { if (this.dead) return; clearTimeout(this.again); this.again = setTimeout(() => this.open(), Math.min(45000, 1200 * 2 ** this.tries++) * (.7 + Math.random() * .6)); }
+  send(json) {
+    if (!this.ready || this.ws.readyState !== 1) return;
+    if (this.asked && Date.now() - this.asked > 12000) return this.wake(true);            // palvelin ei enää vastaa: verkko on vaihtunut
+    try { this.ws.send(json); if (!this.asked) this.asked = Date.now(); } catch { /* suljettu, avataan uudelleen */ }
   }
-  feed(part) {                             // paketit voivat tulla pätkinä tai useita kerralla
-    let b = part, at = 0; if (this.buf.length) { b = new Uint8Array(this.buf.length + part.length); b.set(this.buf); b.set(part, this.buf.length); }
-    while (b.length - at > 1) {
-      let len = 0, i = at + 1, k = 0, x = 128;
-      while (x & 128 && k < 4 && i < b.length) { x = b[i++]; len += (x & 127) * 128 ** k++; }
-      if (x & 128 || b.length < i + len) break;
-      this.packet(b[at], b.slice(i, i + len)); at = i + len;
-    }
-    this.buf = b.slice(at);
-  }
-  packet(head, body) {
-    const type = head >> 4;
-    if (type === 2) { if (body[1]) this.ws.close(); else this.put(0x82, [0, 1, ...mstr(this.sub), 0]); }
-    else if (type === 9) { if (body[2] > 2) return this.ws.close(); this.ready = true; this.tries = 0; clearInterval(this.beat); this.beat = setInterval(() => this.ping(), 15000); this.change(); }
-    else if (type === 3) { const n = body[0] << 8 | body[1]; this.got(body.slice(2 + n + (head & 6 ? 2 : 0))); }
-  }
-  ping() { if (Date.now() - this.heard > 40000) this.ws.close(); else this.put(0xC0, []); }
-  send(data) { if (this.ready) this.put(0x30, [...mstr(this.pub), ...data]); }
-  wake() { if (this.ready && this.ws.readyState === 1 && Date.now() - this.heard < 30000) return this.put(0xC0, []); this.tries = 0; const old = this.ws; this.ready = false; clearInterval(this.beat); this.open(); try { old?.close(); } catch { /* jo kiinni */ } }
-  close() { this.dead = true; clearTimeout(this.again); clearInterval(this.beat); try { this.ws?.close(); } catch { /* jo kiinni */ } }
+  wake(force) { if (!force && this.ready && this.ws.readyState === 1 && Date.now() - this.heard < 20000) return; const old = this.ws; this.tries = 0; this.ready = false; this.open(); try { old?.close(); } catch { /* jo kiinni */ } }
+  close() { this.dead = true; clearTimeout(this.again); try { this.ws?.close(); } catch { /* jo kiinni */ } }
 }
 
 /* ---------- suora yhteys puhelimesta toiseen ---------- */
-let peerLib = null;
-const loadPeer = () => peerLib = peerLib || new Promise((ok, no) => { if (window.Peer) return ok(); const s = document.createElement('script'); s.src = PEERJS; s.onload = ok; s.onerror = () => { peerLib = null; no(); }; document.head.append(s); });
 class Direct {
   constructor(host, id, token, got, change) { Object.assign(this, { host, id, token, got, change, conns: new Set(), tries: 0, dead: false }); this.start(); }
   start() {
     if (this.dead) return; clearTimeout(this.again); this.peer?.destroy(); this.peer = null;
     if (!window.RTCPeerConnection) return;
-    loadPeer().then(() => {
+    lib(PEERJS, () => window.Peer).then(() => {
       if (this.dead || this.peer) return;
       const p = this.peer = this.host ? new Peer(this.id, { debug: 0, token: this.token }) : new Peer({ debug: 0 });
       p.on('open', () => { this.tries = 0; this.open = true; this.change(); if (!this.host) this.dial(); });
@@ -103,14 +102,16 @@ class Net {
   constructor(code, host, token, got, change = () => {}) {
     Object.assign(this, { host, got, change, seen: new Set(), relays: [], direct: null, dead: false });
     this.up = secrets(code).then(({ key, topic }) => {
-      if (this.dead) return; this.key = key; const take = via => data => this.take(data, via), to = 'bingolive/1/' + topic + '/', tell = () => this.dead || this.change();
-      this.relays = RELAYS.map(u => new Relay(u, to + (host ? 'palvelin' : 'kaikki'), to + (host ? 'kaikki' : 'palvelin'), take('välittäjä'), tell));
+      if (this.dead) return; this.key = key; this.to = topic + (host ? '-kaikki' : '-palvelin'); const take = via => data => this.take(data, via), tell = () => this.dead || this.change();
+      this.relays = RELAYS.map(u => new Relay(u, topic + (host ? '-palvelin' : '-kaikki'), take('välittäjä'), tell));
       this.direct = new Direct(host, 'bingolive-' + topic, token, take('suora'), tell);
     });
   }
-  async send(m) {
+  /* near: vain suoria yhteyksiä pitkin, jottei toistuva liikenne kuormita välittäjiä turhaan */
+  async send(m, near) {
     await this.up; if (this.dead) return; const iv = bytes(12), body = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, this.key, utf8(JSON.stringify({ ...m, i: rid() })))), out = new Uint8Array(12 + body.length); out.set(iv); out.set(body, 12);
-    for (const r of this.relays) r.send(out); this.direct?.send(out);
+    this.direct?.send(out); if (near || !this.relays.some(r => r.ready)) return;
+    try { const e = await eventOf(this.to, out); for (const r of this.relays) r.send(e); } catch { /* allekirjoituskirjasto ei latautunut: suora yhteys riittää */ }
   }
   async take(data, via) {
     if (data.length < 30 || data.length > 60000) return; let m;
