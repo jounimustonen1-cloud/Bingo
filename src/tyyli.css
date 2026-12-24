@@ -1,0 +1,13 @@
+:root{color-scheme:dark;--bg:#0d1038;--ink:#f7f8ff;--dim:#b6bbe3;--pane:rgba(24,26,78,.80);--line:rgba(255,255,255,.15);--coral:#ff6a5b;--cyan:#62e2e6;--gold:#ffcf4a;--red:#e93a3f;
+--neon:linear-gradient(100deg,#ff6a5b,#b98be0 52%,#62e2e6);--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;min-width:0;margin:0}
+html,body{height:100%}
+body{background:radial-gradient(90% 55% at 50% 34%,#24339c 0,transparent 70%),linear-gradient(#0f1240,#2a1660 62%,#100f3c);background-color:var(--bg);color:var(--ink);font:500 16px/1.4 Rubik,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
+button,input{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid var(--cyan);outline-offset:2px}
+#gl{position:fixed;inset:0;width:100%;height:100%;opacity:0;transition:opacity .8s}
+#gl.on{opacity:1}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}

@@ -6,7 +6,7 @@
    Viestit salataan avaimella, joka lasketaan huonekoodista. Koodi on vain
    linkissä, joten välittäjät eivät näe nimiä.
    ============================================================ */
-const RELAYS = ['wss://relay.primal.net', 'wss://relay.nostr.net', 'wss://relay.snort.social', 'wss://nostr.oxtr.dev', 'wss://nos.lol', 'wss://offchain.pub'];
+const RELAYS = ['wss://relay.primal.net', 'wss://nos.lol', 'wss://offchain.pub', 'wss://relay.ditto.pub', 'wss://nostr.mom', 'wss://soloco.nl', 'wss://nostr.data.haus'];
 const PEERJS = 'kirjastot/peerjs-1.5.5.min.js', SECP = 'kirjastot/secp256k1-3.3.0.min.js';
 const ROOM_AB = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
